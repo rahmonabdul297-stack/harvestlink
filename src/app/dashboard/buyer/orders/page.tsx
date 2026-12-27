@@ -129,7 +129,7 @@ export default function BuyerOrdersPage() {
         }
 
         // 2. Retrieve the buyer's actual orders.
-        const ordersResponse = await fetch(`${API_URL}/buyer/orders`, {
+        const ordersResponse = await fetch(`${API_URL}/buyer/demands`, {
           method: "GET",
           headers,
           cache: "no-store",
