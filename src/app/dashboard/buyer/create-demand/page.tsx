@@ -146,7 +146,7 @@ export default function CreateDemandWizardPage() {
       }
 
       try {
-        const response = await fetch(`${API_URL}/me`, {
+        const response = await fetch(`${API_URL}/auth/me`, {
           method: "GET",
           headers: {
             Accept: "application/json",
