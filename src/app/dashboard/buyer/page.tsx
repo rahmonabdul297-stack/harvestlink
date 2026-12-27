@@ -89,7 +89,7 @@ export default function BuyerDashboardPage() {
         };
 
         // Retrieve the authenticated user.
-        const meResponse = await fetch(`${API_URL}/me`, {
+        const meResponse = await fetch(`${API_URL}/auth/me`, {
           method: "GET",
           headers,
           cache: "no-store",
