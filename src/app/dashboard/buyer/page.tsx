@@ -37,6 +37,31 @@ interface BuyerOrder {
   created_at?: string;
 }
 
+interface BuyerDemand {
+  id: number;
+  demand_reference?: string;
+  commodity?: string;
+  quantity?: number | string;
+  quantity_unit?: string;
+  grade?: string;
+  additional_specification?: string;
+  origin_state?: string;
+  locality?: string;
+  aggregation_hub?: string;
+  destination?: string;
+  delivery_date?: string;
+  status?: string;
+  created_at?: string;
+}
+
+interface MeResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    user?: Buyer;
+  };
+}
+
 interface DashboardResponse {
   success: boolean;
   message?: string;
@@ -47,11 +72,14 @@ interface DashboardResponse {
   };
 }
 
-interface MeResponse {
+interface DemandsResponse {
   success: boolean;
   message?: string;
   data?: {
-    user?: Buyer;
+    data?: BuyerDemand[];
+    current_page?: number;
+    last_page?: number;
+    total?: number;
   };
 }
 
@@ -65,6 +93,8 @@ export default function BuyerDashboardPage() {
   });
 
   const [orders, setOrders] = useState<BuyerOrder[]>([]);
+  const [demands, setDemands] = useState<BuyerDemand[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -79,7 +109,7 @@ export default function BuyerDashboardPage() {
         const token = localStorage.getItem("harvestlink_token");
 
         if (!token) {
-          window.location.href = "/auth/signin";
+          window.location.replace("/auth/signin");
           return;
         }
 
@@ -88,7 +118,7 @@ export default function BuyerDashboardPage() {
           Authorization: `Bearer ${token}`,
         };
 
-        // Retrieve the authenticated user.
+        // 1. Verify authentication.
         const meResponse = await fetch(`${API_URL}/auth/me`, {
           method: "GET",
           headers,
@@ -97,10 +127,10 @@ export default function BuyerDashboardPage() {
 
         const meResult: MeResponse = await meResponse.json();
 
-        if (meResponse.status === 401) {
+        if (meResponse.status === 401 || meResponse.status === 403) {
           localStorage.removeItem("harvestlink_token");
           localStorage.removeItem("harvestlink_user");
-          window.location.href = "/auth/signin";
+          window.location.replace("/auth/signin");
           return;
         }
 
@@ -113,15 +143,19 @@ export default function BuyerDashboardPage() {
         const authenticatedBuyer = meResult.data.user;
 
         if (authenticatedBuyer.role !== "buyer") {
-          throw new Error("This dashboard is only available to buyer accounts.");
+          window.location.replace("/onboarding");
+          return;
         }
 
-        // Retrieve the buyer's actual dashboard data.
-        const dashboardResponse = await fetch(`${API_URL}/buyer/dashboard`, {
-          method: "GET",
-          headers,
-          cache: "no-store",
-        });
+        // 2. Load buyer dashboard statistics and orders.
+        const dashboardResponse = await fetch(
+          `${API_URL}/buyer/dashboard`,
+          {
+            method: "GET",
+            headers,
+            cache: "no-store",
+          }
+        );
 
         const dashboardResult: DashboardResponse =
           await dashboardResponse.json();
@@ -129,20 +163,47 @@ export default function BuyerDashboardPage() {
         if (dashboardResponse.status === 401) {
           localStorage.removeItem("harvestlink_token");
           localStorage.removeItem("harvestlink_user");
-          window.location.href = "/auth/signin";
+          window.location.replace("/auth/signin");
           return;
         }
 
         if (!dashboardResponse.ok || !dashboardResult.success) {
           throw new Error(
-            dashboardResult.message || "Unable to load your dashboard."
+            dashboardResult.message || "Unable to load dashboard statistics."
+          );
+        }
+
+        // 3. Load actual sourcing demands.
+        const demandsResponse = await fetch(
+          `${API_URL}/buyer/demands`,
+          {
+            method: "GET",
+            headers,
+            cache: "no-store",
+          }
+        );
+
+        const demandsResult: DemandsResponse =
+          await demandsResponse.json();
+
+        if (demandsResponse.status === 401) {
+          localStorage.removeItem("harvestlink_token");
+          localStorage.removeItem("harvestlink_user");
+          window.location.replace("/auth/signin");
+          return;
+        }
+
+        if (!demandsResponse.ok || !demandsResult.success) {
+          throw new Error(
+            demandsResult.message || "Unable to retrieve your sourcing demands."
           );
         }
 
         if (!cancelled) {
-          const dashboardBuyer = dashboardResult.data?.buyer;
+          const dashboardBuyer =
+            dashboardResult.data?.buyer || authenticatedBuyer;
 
-          setBuyer(dashboardBuyer || authenticatedBuyer);
+          setBuyer(dashboardBuyer);
 
           setStats({
             total_orders: Number(
@@ -158,10 +219,12 @@ export default function BuyerDashboardPage() {
 
           setOrders(dashboardResult.data?.active_orders || []);
 
-          // Keep the latest user information locally.
+          // Laravel paginate() returns the records inside data.data.
+          setDemands(demandsResult.data?.data || []);
+
           localStorage.setItem(
             "harvestlink_user",
-            JSON.stringify(dashboardBuyer || authenticatedBuyer)
+            JSON.stringify(dashboardBuyer)
           );
         }
       } catch (err) {
@@ -188,7 +251,7 @@ export default function BuyerDashboardPage() {
     };
   }, []);
 
-  const formatQuantity = (value: number | string | undefined) => {
+  const formatQuantity = (value?: number | string) => {
     const number = Number(value ?? 0);
 
     return new Intl.NumberFormat("en-NG", {
@@ -210,26 +273,10 @@ export default function BuyerDashboardPage() {
     });
   };
 
-  const getOrderReference = (order: BuyerOrder) => {
-    return (
-      order.reference ||
-      order.order_reference ||
-      `HL-ORDER-${order.id}`
-    );
-  };
-
-  const getProgress = (order: BuyerOrder) => {
-    const required = Number(order.required_quantity || 0);
-    const committed = Number(order.committed_quantity || 0);
-
-    if (required <= 0) return 0;
-
-    return Math.min(100, Math.max(0, (committed / required) * 100));
-  };
-
   const getStatusStyle = (status?: string) => {
     switch ((status || "").toLowerCase()) {
       case "active":
+      case "matching":
       case "partially_fulfilled":
         return "bg-emerald-100 text-emerald-900 border-emerald-200";
 
@@ -262,7 +309,7 @@ export default function BuyerDashboardPage() {
     buyer?.name ||
     "Buyer";
 
-  // LOADING STATE
+  // Loading state
   if (loading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
@@ -274,7 +321,7 @@ export default function BuyerDashboardPage() {
     );
   }
 
-  // ERROR STATE
+  // Error state
   if (error) {
     return (
       <div className="max-w-6xl mx-auto py-12 px-4">
@@ -300,7 +347,7 @@ export default function BuyerDashboardPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-6 font-sans text-gray-900">
 
-      {/* WELCOME HEADER */}
+      {/* Welcome header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-gray-900 tracking-tight">
@@ -327,7 +374,7 @@ export default function BuyerDashboardPage() {
         </Link>
       </div>
 
-      {/* REAL DATABASE STATISTICS */}
+      {/* Dashboard statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
         <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-2">
@@ -371,43 +418,42 @@ export default function BuyerDashboardPage() {
             Successfully completed orders
           </p>
         </div>
-
       </div>
 
-      {/* ACTIVE ORDERS */}
+      {/* Sourcing demands */}
       <div className="bg-white border border-gray-200/80 rounded-2xl shadow-xs overflow-hidden">
 
         <div className="p-5 flex items-center justify-between border-b border-gray-100">
           <div>
             <h3 className="font-extrabold text-sm text-gray-900">
-              Your active orders
+              Your sourcing demands
             </h3>
 
             <p className="text-[10px] text-gray-400 mt-1">
-              Live records retrieved from your HarvestLink account
+              Your actual demands retrieved from HarvestLink
             </p>
           </div>
 
           <Link
-            href="/dashboard/buyer/orders"
+            href="/dashboard/buyer/create-demand"
             className="text-xs font-bold text-[#14532d] hover:underline"
           >
-            View all
+            Create demand
           </Link>
         </div>
 
-        {orders.length === 0 ? (
+        {demands.length === 0 ? (
           <div className="p-10 text-center">
             <div className="w-12 h-12 mx-auto rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700 text-xl">
               <BiPlus />
             </div>
 
             <h4 className="font-bold text-sm text-gray-800 mt-4">
-              No active orders yet
+              No sourcing demands yet
             </h4>
 
             <p className="text-xs text-gray-500 mt-2">
-              Your active orders will appear here when you create an order.
+              Your demands will appear here after you create one.
             </p>
 
             <Link
@@ -423,104 +469,96 @@ export default function BuyerDashboardPage() {
 
               <thead>
                 <tr className="border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider bg-gray-50/50">
-                  <th className="py-3 px-5">Order reference</th>
+                  <th className="py-3 px-5">Demand reference</th>
                   <th className="py-3 px-5">Commodity</th>
-                  <th className="py-3 px-5">Required</th>
-                  <th className="py-3 px-5">Committed</th>
+                  <th className="py-3 px-5">Quantity</th>
+                  <th className="py-3 px-5">Grade</th>
                   <th className="py-3 px-5">Status</th>
-                  <th className="py-3 px-5">Required by</th>
+                  <th className="py-3 px-5">Delivery date</th>
                   <th className="py-3 px-5 text-right">Action</th>
                 </tr>
               </thead>
 
               <tbody className="divide-y divide-gray-100 text-xs">
+                {demands.map((demand) => (
+                  <tr
+                    key={demand.id}
+                    className="hover:bg-gray-50/60 transition-colors"
+                  >
+                    <td className="py-4 px-5 font-black text-gray-900 whitespace-nowrap">
+                      {demand.demand_reference || `HL-DEMAND-${demand.id}`}
+                    </td>
 
-                {orders.map((order) => {
-                  const progress = getProgress(order);
+                    <td className="py-4 px-5">
+                      <p className="font-extrabold text-gray-900 capitalize">
+                        {demand.commodity || "Not specified"}
+                      </p>
 
-                  return (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-gray-50/60 transition-colors"
-                    >
+                      <p className="text-[10px] text-gray-400">
+                        {demand.origin_state || ""}
+                        {demand.locality ? ` — ${demand.locality}` : ""}
+                      </p>
+                    </td>
 
-                      <td className="py-4 px-5 font-black text-gray-900 whitespace-nowrap">
-                        {getOrderReference(order)}
-                      </td>
+                    <td className="py-4 px-5 font-bold text-gray-900 whitespace-nowrap">
+                      {formatQuantity(demand.quantity)}{" "}
+                      {demand.quantity_unit || ""}
+                    </td>
 
-                      <td className="py-4 px-5">
-                        <div>
-                          <p className="font-extrabold text-gray-900 capitalize">
-                            {order.commodity || "Not specified"}
-                          </p>
+                    <td className="py-4 px-5 text-gray-600">
+                      {demand.grade || "Not specified"}
+                    </td>
 
-                          <p className="text-[10px] text-gray-400">
-                            {order.specification || order.grade || ""}
-                          </p>
-                        </div>
-                      </td>
+                    <td className="py-4 px-5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${getStatusStyle(demand.status)}`}
+                      >
+                        <span>•</span>
+                        {getStatusLabel(demand.status)}
+                      </span>
+                    </td>
 
-                      <td className="py-4 px-5 font-bold text-gray-900 whitespace-nowrap">
-                        {formatQuantity(order.required_quantity)}{" "}
-                        {order.quantity_unit || "MT"}
-                      </td>
+                    <td className="py-4 px-5 text-gray-500 text-[11px] whitespace-nowrap">
+                      {formatDate(demand.delivery_date)}
+                    </td>
 
-                      <td className="py-4 px-5">
-                        <div className="space-y-1 max-w-[110px]">
-
-                          <div className="flex items-center justify-between text-[11px] gap-2">
-                            <span className="font-bold text-gray-900 whitespace-nowrap">
-                              {formatQuantity(order.committed_quantity)}{" "}
-                              {order.quantity_unit || "MT"}
-                            </span>
-
-                            <span className="text-[10px] text-gray-400 font-mono">
-                              {Math.round(progress)}%
-                            </span>
-                          </div>
-
-                          <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-emerald-700 rounded-full"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
-
-                        </div>
-                      </td>
-
-                      <td className="py-4 px-5">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${getStatusStyle(order.status)}`}
-                        >
-                          <span>•</span>
-                          {getStatusLabel(order.status)}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-5 text-gray-500 text-[11px] whitespace-nowrap">
-                        {formatDate(order.required_by)}
-                      </td>
-
-                      <td className="py-4 px-5 text-right">
-                        <Link
-                          href="/dashboard/buyer/orders"
-                          className="inline-block bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 font-bold px-3 py-1.5 rounded-xl text-[11px] shadow-xs transition-colors whitespace-nowrap"
-                        >
-                          View orders
-                        </Link>
-                      </td>
-
-                    </tr>
-                  );
-                })}
-
+                    <td className="py-4 px-5 text-right">
+                      <Link
+                        href="/dashboard/buyer/orders"
+                        className="inline-block bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 font-bold px-3 py-1.5 rounded-xl text-[11px] shadow-xs transition-colors whitespace-nowrap"
+                      >
+                        View details
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
+
             </table>
           </div>
         )}
-
       </div>
+
+      {/* Existing active orders, if available */}
+      {orders.length > 0 && (
+        <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs">
+          <h3 className="font-extrabold text-sm text-gray-900">
+            Active orders overview
+          </h3>
+
+          <p className="text-xs text-gray-500 mt-1">
+            {orders.length} active order records retrieved from your dashboard.
+          </p>
+
+          <Link
+            href="/dashboard/buyer/orders"
+            className="inline-flex mt-4 text-xs font-bold text-[#14532d] hover:underline"
+          >
+            View all orders
+          </Link>
+        </div>
+      )}
+
     </div>
   );
 }
