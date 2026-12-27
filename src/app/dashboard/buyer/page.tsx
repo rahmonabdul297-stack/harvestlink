@@ -117,7 +117,7 @@ export default function BuyerDashboardPage() {
         }
 
         // Retrieve the buyer's actual dashboard data.
-        const dashboardResponse = await fetch(`${API_URL}/dashboard`, {
+        const dashboardResponse = await fetch(`${API_URL}/buyer/dashboard`, {
           method: "GET",
           headers,
           cache: "no-store",
