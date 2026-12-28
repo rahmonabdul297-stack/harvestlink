@@ -167,7 +167,7 @@ export default function RegisterPage() {
       payload.farm_location = formData.farmLocation.trim();
 
       if (formData.cooperativeName.trim()) {
-        payload.cooperative_union_name =
+        payload.cooperative_name =
           formData.cooperativeName.trim();
       }
     }
