@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState } from "react";
@@ -8,7 +7,7 @@ import { BiCheck, BiLeftArrowAlt } from "react-icons/bi";
 import { FaRegEye } from "react-icons/fa";
 import { LuEyeClosed } from "react-icons/lu";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 export default function SignInPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -75,9 +74,7 @@ export default function SignInPage() {
           "Login failed. Please check your credentials and try again.";
 
         if (result?.errors) {
-          message = Object.values(result.errors)
-            .flat()
-            .join(" ");
+          message = Object.values(result.errors).flat().join(" ");
         }
 
         throw new Error(message);
@@ -90,13 +87,11 @@ export default function SignInPage() {
         result?.access_token ||
         result?.data?.access_token;
 
-      const user =
-        result?.user ||
-        result?.data?.user;
+      const user = result?.user || result?.data?.user;
 
       if (!token) {
         throw new Error(
-          "Login response received, but no authentication token was returned."
+          "Login response received, but no authentication token was returned.",
         );
       }
 
@@ -104,10 +99,7 @@ export default function SignInPage() {
       localStorage.setItem("harvestlink_token", token);
 
       if (user) {
-        localStorage.setItem(
-          "harvestlink_user",
-          JSON.stringify(user)
-        );
+        localStorage.setItem("harvestlink_user", JSON.stringify(user));
       }
 
       setSuccess("Login successful! Redirecting...");
@@ -117,19 +109,18 @@ export default function SignInPage() {
       setTimeout(() => {
         window.location.href = "/onboarding";
       }, 800);
-
     } catch (err) {
       console.error("HarvestLink Login Error:", err);
 
       if (err instanceof TypeError) {
         setError(
-          "Unable to connect to HarvestLink. Please check your internet connection or try again later."
+          "Unable to connect to HarvestLink. Please check your internet connection or try again later.",
         );
       } else {
         setError(
           err instanceof Error
             ? err.message
-            : "Something went wrong. Please try again."
+            : "Something went wrong. Please try again.",
         );
       }
     } finally {
@@ -139,16 +130,13 @@ export default function SignInPage() {
 
   return (
     <div className="min-h-screen w-full bg-white font-sans flex flex-col lg:flex-row text-gray-900">
-
       {/* LEFT BRANDING PANEL */}
       <div className="w-full lg:w-[42%] bg-[#14532d] text-white p-8 lg:p-12 xl:p-16 flex flex-col justify-between shrink-0 relative overflow-hidden">
-
         <div>
           <Logo lightMode={false} />
         </div>
 
         <div className="my-10 lg:my-0 space-y-6 max-w-md">
-
           <div className="space-y-2">
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
               From farm to fulfilment{" "}
@@ -159,9 +147,8 @@ export default function SignInPage() {
           </div>
 
           <p className="text-emerald-100/80 text-xs sm:text-sm leading-relaxed font-normal">
-            HarvestLink coordinates sourcing, aggregation,
-            verification and delivery of agricultural commodities
-            across Nigeria.
+            HarvestLink coordinates sourcing, aggregation, verification and
+            delivery of agricultural commodities across Nigeria.
           </p>
 
           <div className="relative rounded-2xl overflow-hidden border border-emerald-600/40 shadow-xl my-6">
@@ -173,7 +160,6 @@ export default function SignInPage() {
           </div>
 
           <div className="space-y-2.5 text-xs font-semibold text-emerald-100">
-
             {[
               "Verified sourcing from farmers and cooperatives",
               "Physical batch verification at aggregation points",
@@ -186,7 +172,6 @@ export default function SignInPage() {
                 <span>{item}</span>
               </div>
             ))}
-
           </div>
         </div>
 
@@ -197,9 +182,7 @@ export default function SignInPage() {
 
       {/* RIGHT SIGN IN FORM PANEL */}
       <div className="flex-1 bg-white p-6 sm:p-12 lg:p-16 flex flex-col justify-center items-center">
-
         <div className="w-full max-w-md space-y-8">
-
           {/* HEADER */}
           <div className="space-y-1.5 text-left">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-emerald-800 tracking-tight">
@@ -213,7 +196,6 @@ export default function SignInPage() {
 
           {/* FORM */}
           <form onSubmit={handleSubmit} className="space-y-5">
-
             {/* EMAIL OR PHONE */}
             <div className="space-y-1.5">
               <label
@@ -239,7 +221,6 @@ export default function SignInPage() {
 
             {/* PASSWORD */}
             <div className="space-y-1.5">
-
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="password"
@@ -313,7 +294,6 @@ export default function SignInPage() {
             >
               {loading ? "Signing in..." : "Sign in"}
             </button>
-
           </form>
 
           {/* CREATE ACCOUNT */}
@@ -337,7 +317,6 @@ export default function SignInPage() {
               <span>Back to home</span>
             </Link>
           </div>
-
         </div>
       </div>
     </div>

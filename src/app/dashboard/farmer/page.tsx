@@ -1,11 +1,10 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { BiRightArrowAlt, BiRefresh, BiErrorCircle } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 interface Farmer {
   id?: number;
@@ -85,14 +84,13 @@ function formatNumber(value?: number | string) {
 function getDashboardPayload(result: any): DashboardData {
   // Supports Laravel responses wrapped in data, as well as
   // responses that return the dashboard fields directly.
-  const payload =
-    result?.data?.farmer
-      ? result.data
-      : result?.data?.data?.farmer
+  const payload = result?.data?.farmer
+    ? result.data
+    : result?.data?.data?.farmer
+      ? result.data.data
+      : result?.data?.data
         ? result.data.data
-        : result?.data?.data
-          ? result.data.data
-          : result?.data ?? result;
+        : (result?.data ?? result);
 
   return {
     farmer: payload?.farmer ?? {},
@@ -148,9 +146,7 @@ export default function FarmerHomePage() {
         const authResult = await authResponse.json();
 
         const user =
-          authResult?.data?.user ??
-          authResult?.user ??
-          authResult?.data;
+          authResult?.data?.user ?? authResult?.user ?? authResult?.data;
 
         if (!user) {
           throw new Error("Unable to retrieve your account information.");
@@ -165,17 +161,14 @@ export default function FarmerHomePage() {
         localStorage.setItem("harvestlink_user", JSON.stringify(user));
 
         // STEP 3: Retrieve the authenticated farmer's dashboard.
-        const dashboardResponse = await fetch(
-          `${API_URL}/farmer/dashboard`,
-          {
-            method: "GET",
-            headers: {
-              Accept: "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            cache: "no-store",
-          }
-        );
+        const dashboardResponse = await fetch(`${API_URL}/farmer/dashboard`, {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        });
 
         if (
           dashboardResponse.status === 401 ||
@@ -191,15 +184,13 @@ export default function FarmerHomePage() {
 
         if (!dashboardResponse.ok) {
           throw new Error(
-            dashboardResult?.message ||
-              "Unable to load your farmer dashboard."
+            dashboardResult?.message || "Unable to load your farmer dashboard.",
           );
         }
 
         if (dashboardResult?.success === false) {
           throw new Error(
-            dashboardResult?.message ||
-              "The dashboard could not be retrieved."
+            dashboardResult?.message || "The dashboard could not be retrieved.",
           );
         }
 
@@ -213,7 +204,7 @@ export default function FarmerHomePage() {
           setError(
             err instanceof Error
               ? err.message
-              : "Something went wrong while loading your dashboard."
+              : "Something went wrong while loading your dashboard.",
           );
         }
       } finally {
@@ -234,7 +225,9 @@ export default function FarmerHomePage() {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-gray-500">
         <div className="w-9 h-9 border-4 border-emerald-200 border-t-[#0f4022] rounded-full animate-spin" />
-        <p className="text-sm font-semibold">Loading your farmer dashboard...</p>
+        <p className="text-sm font-semibold">
+          Loading your farmer dashboard...
+        </p>
       </div>
     );
   }
@@ -244,9 +237,7 @@ export default function FarmerHomePage() {
       <div className="max-w-xl mx-auto mt-10 bg-white border border-red-200 rounded-2xl p-6 text-center">
         <BiErrorCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
 
-        <h2 className="font-bold text-gray-900">
-          Unable to load dashboard
-        </h2>
+        <h2 className="font-bold text-gray-900">Unable to load dashboard</h2>
 
         <p className="text-sm text-gray-500 mt-2">
           {error || "Your dashboard information is unavailable."}
@@ -265,8 +256,7 @@ export default function FarmerHomePage() {
 
   const { farmer, summary, urgent_request, past_deliveries } = dashboard;
 
-  const firstName =
-    farmer.name?.trim().split(/\s+/)[0] || "Farmer";
+  const firstName = farmer.name?.trim().split(/\s+/)[0] || "Farmer";
 
   const declaredUnit =
     summary.declared_quantity_unit || summary.quantity_unit || "MT";
@@ -278,7 +268,6 @@ export default function FarmerHomePage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 font-sans text-gray-900 pb-10">
-
       {/* SECTION 1: FARMER GREETING */}
       <div className="bg-[#0f4022] text-white rounded-2xl p-6 sm:p-8 shadow-md space-y-6">
         <div className="flex items-start justify-between gap-4">
@@ -429,7 +418,6 @@ export default function FarmerHomePage() {
 
       {/* SECTION 3: SUMMARY CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
         <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-1">
           <p className="text-[10px] font-bold text-gray-400 uppercase">
             Declared this season
@@ -439,9 +427,7 @@ export default function FarmerHomePage() {
             {formatNumber(summary.declared_quantity)} {declaredUnit}
           </p>
 
-          <p className="text-[10px] text-gray-400">
-            Total quantity declared
-          </p>
+          <p className="text-[10px] text-gray-400">Total quantity declared</p>
         </div>
 
         <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-1">
@@ -454,7 +440,8 @@ export default function FarmerHomePage() {
           </p>
 
           <p className="text-[10px] text-gray-400">
-            {formatNumber(summary.total_delivered)} {deliveredUnit} total delivered
+            {formatNumber(summary.total_delivered)} {deliveredUnit} total
+            delivered
           </p>
         </div>
 

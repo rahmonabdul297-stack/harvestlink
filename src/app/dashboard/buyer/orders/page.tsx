@@ -1,11 +1,10 @@
-
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BiPlus, BiErrorAlt } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 interface Buyer {
   id: number;
@@ -44,13 +43,15 @@ interface MeResponse {
 interface OrdersResponse {
   success: boolean;
   message?: string;
-  data?: BuyerOrder[] | {
-    data?: BuyerOrder[];
-    orders?: BuyerOrder[];
-    current_page?: number;
-    last_page?: number;
-    total?: number;
-  };
+  data?:
+    | BuyerOrder[]
+    | {
+        data?: BuyerOrder[];
+        orders?: BuyerOrder[];
+        current_page?: number;
+        last_page?: number;
+        total?: number;
+      };
 }
 
 const filters = [
@@ -116,9 +117,7 @@ export default function BuyerOrdersPage() {
         }
 
         if (!meResponse.ok || !meResult.success || !meResult.data?.user) {
-          throw new Error(
-            meResult.message || "Unable to verify your account."
-          );
+          throw new Error(meResult.message || "Unable to verify your account.");
         }
 
         const authenticatedBuyer = meResult.data.user;
@@ -146,7 +145,7 @@ export default function BuyerOrdersPage() {
 
         if (!ordersResponse.ok || !ordersResult.success) {
           throw new Error(
-            ordersResult.message || "Unable to retrieve your orders."
+            ordersResult.message || "Unable to retrieve your orders.",
           );
         }
 
@@ -158,10 +157,7 @@ export default function BuyerOrdersPage() {
         if (Array.isArray(responseData)) {
           actualOrders = responseData;
         } else if (responseData) {
-          actualOrders =
-            responseData.data ||
-            responseData.orders ||
-            [];
+          actualOrders = responseData.data || responseData.orders || [];
         }
 
         if (!cancelled) {
@@ -170,7 +166,7 @@ export default function BuyerOrdersPage() {
 
           localStorage.setItem(
             "harvestlink_user",
-            JSON.stringify(authenticatedBuyer)
+            JSON.stringify(authenticatedBuyer),
           );
         }
       } catch (err) {
@@ -180,7 +176,7 @@ export default function BuyerOrdersPage() {
           setError(
             err instanceof Error
               ? err.message
-              : "Something went wrong while retrieving your orders."
+              : "Something went wrong while retrieving your orders.",
           );
         }
       } finally {
@@ -220,9 +216,7 @@ export default function BuyerOrdersPage() {
   };
 
   const getReference = (order: BuyerOrder) =>
-    order.reference ||
-    order.order_reference ||
-    `HL-ORDER-${order.id}`;
+    order.reference || order.order_reference || `HL-ORDER-${order.id}`;
 
   const getProgress = (order: BuyerOrder) => {
     const required = Number(order.required_quantity || 0);
@@ -305,7 +299,7 @@ export default function BuyerOrdersPage() {
 
   const filteredOrders = useMemo(
     () => orders.filter((order) => matchesFilter(order, activeFilter)),
-    [orders, activeFilter]
+    [orders, activeFilter],
   );
 
   // Loading state
@@ -346,7 +340,6 @@ export default function BuyerOrdersPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 font-sans text-gray-900">
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -355,7 +348,8 @@ export default function BuyerOrdersPage() {
           </h1>
 
           <p className="text-xs text-gray-500 font-medium mt-0.5">
-            {buyer?.company_name || buyer?.full_name || buyer?.name || "Buyer"} — All your sourcing orders.
+            {buyer?.company_name || buyer?.full_name || buyer?.name || "Buyer"}{" "}
+            — All your sourcing orders.
           </p>
         </div>
 
@@ -384,11 +378,19 @@ export default function BuyerOrdersPage() {
             Active orders
           </p>
           <p className="text-2xl font-black text-emerald-700 mt-1">
-            {orders.filter((order) =>
-              ["active", "open", "pending", "matching", "committed", "partially fulfilled", "in transit"].includes(
-                normalizeStatus(order.status)
-              )
-            ).length}
+            {
+              orders.filter((order) =>
+                [
+                  "active",
+                  "open",
+                  "pending",
+                  "matching",
+                  "committed",
+                  "partially fulfilled",
+                  "in transit",
+                ].includes(normalizeStatus(order.status)),
+              ).length
+            }
           </p>
         </div>
 
@@ -397,11 +399,13 @@ export default function BuyerOrdersPage() {
             Completed orders
           </p>
           <p className="text-2xl font-black text-blue-700 mt-1">
-            {orders.filter((order) =>
-              ["completed", "delivered", "settled"].includes(
-                normalizeStatus(order.status)
-              )
-            ).length}
+            {
+              orders.filter((order) =>
+                ["completed", "delivered", "settled"].includes(
+                  normalizeStatus(order.status),
+                ),
+              ).length
+            }
           </p>
         </div>
       </div>
@@ -429,7 +433,6 @@ export default function BuyerOrdersPage() {
 
       {/* Orders list */}
       <div className="space-y-4">
-
         {filteredOrders.length === 0 ? (
           <div className="bg-white border border-gray-200/80 rounded-2xl p-10 text-center">
             <div className="w-12 h-12 mx-auto rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700 text-xl">
@@ -514,7 +517,6 @@ export default function BuyerOrdersPage() {
 
                 {/* Right: Metrics */}
                 <div className="flex flex-wrap items-center justify-between md:justify-end gap-6 border-t md:border-t-0 pt-4 md:pt-0 border-gray-100">
-
                   <div className="text-left space-y-0.5">
                     <p className="text-[10px] font-bold text-gray-400 uppercase">
                       Required
@@ -581,7 +583,6 @@ export default function BuyerOrdersPage() {
             );
           })
         )}
-
       </div>
     </div>
   );

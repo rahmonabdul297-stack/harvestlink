@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,7 +13,7 @@ import {
   BiBell,
 } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 type FilterTab = "ALL" | "NEEDS_RESPONSE" | "DELIVERED";
 
@@ -45,11 +44,14 @@ interface RequestDetails {
   estimated_value?: number;
   required_delivery_date?: string | null;
   response_deadline?: string | null;
-  aggregation_point?: {
-    name?: string | null;
-    location?: string | null;
-    state?: string | null;
-  } | string | null;
+  aggregation_point?:
+    | {
+        name?: string | null;
+        location?: string | null;
+        state?: string | null;
+      }
+    | string
+    | null;
   status: string;
 }
 
@@ -80,7 +82,9 @@ const EMPTY_COUNTS: RequestCounts = {
 };
 
 function getStatus(status?: string) {
-  return String(status ?? "").toLowerCase().replaceAll(" ", "_");
+  return String(status ?? "")
+    .toLowerCase()
+    .replaceAll(" ", "_");
 }
 
 function isDelivered(status?: string) {
@@ -89,7 +93,7 @@ function isDelivered(status?: string) {
 
 function needsResponse(status?: string) {
   return ["proposed", "pending", "awaiting_response"].includes(
-    getStatus(status)
+    getStatus(status),
   );
 }
 
@@ -108,9 +112,9 @@ function getStatusLabel(status?: string) {
 
   return (
     labels[value] ||
-    value.replaceAll("_", " ").replace(/\b\w/g, (letter) =>
-      letter.toUpperCase()
-    ) ||
+    value
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase()) ||
     "Unknown"
   );
 }
@@ -135,16 +139,15 @@ function formatNumber(value?: number | null) {
   }).format(Number(value ?? 0));
 }
 
-function getAggregationPoint(
-  value?: RequestDetails["aggregation_point"]
-) {
+function getAggregationPoint(value?: RequestDetails["aggregation_point"]) {
   if (!value) return "Not specified";
 
   if (typeof value === "string") return value;
 
-  return [value.name, value.location, value.state]
-    .filter(Boolean)
-    .join(", ") || "Not specified";
+  return (
+    [value.name, value.location, value.state].filter(Boolean).join(", ") ||
+    "Not specified"
+  );
 }
 
 function getErrorMessage(error: unknown) {
@@ -159,11 +162,13 @@ export default function FarmerDeliveredRequestsPage() {
   const [requests, setRequests] = useState<SupplyRequest[]>([]);
   const [counts, setCounts] = useState<RequestCounts>(EMPTY_COUNTS);
 
-  const [selectedDetail, setSelectedDetail] =
-    useState<SupplyRequest | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<SupplyRequest | null>(
+    null,
+  );
 
-  const [requestDetails, setRequestDetails] =
-    useState<RequestDetails | null>(null);
+  const [requestDetails, setRequestDetails] = useState<RequestDetails | null>(
+    null,
+  );
 
   const [deliveryDetails, setDeliveryDetails] =
     useState<DeliveryDetails | null>(null);
@@ -177,51 +182,48 @@ export default function FarmerDeliveredRequestsPage() {
   /**
    * Authenticated API helper.
    */
-  const apiRequest = useCallback(
-    async (endpoint: string) => {
-      const token = localStorage.getItem("harvestlink_token");
+  const apiRequest = useCallback(async (endpoint: string) => {
+    const token = localStorage.getItem("harvestlink_token");
 
-      if (!token) {
-        window.location.href = "/auth/signin";
-        throw new Error("Please sign in to continue.");
-      }
+    if (!token) {
+      window.location.href = "/auth/signin";
+      throw new Error("Please sign in to continue.");
+    }
 
-      const response = await fetch(`${API_URL}${endpoint}`, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        cache: "no-store",
-      });
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
 
-      const result = await response.json().catch(() => ({}));
+    const result = await response.json().catch(() => ({}));
 
-      if (response.status === 401) {
-        localStorage.removeItem("harvestlink_token");
-        localStorage.removeItem("harvestlink_user");
+    if (response.status === 401) {
+      localStorage.removeItem("harvestlink_token");
+      localStorage.removeItem("harvestlink_user");
 
-        window.location.href = "/auth/signin";
+      window.location.href = "/auth/signin";
 
-        throw new Error("Your session has expired. Please sign in again.");
-      }
+      throw new Error("Your session has expired. Please sign in again.");
+    }
 
-      if (response.status === 403) {
-        window.location.href = "/onboarding";
+    if (response.status === 403) {
+      window.location.href = "/onboarding";
 
-        throw new Error("This account does not have farmer access.");
-      }
+      throw new Error("This account does not have farmer access.");
+    }
 
-      if (!response.ok) {
-        throw new Error(
-          result?.message || "Unable to retrieve the requested information."
-        );
-      }
+    if (!response.ok) {
+      throw new Error(
+        result?.message || "Unable to retrieve the requested information.",
+      );
+    }
 
-      return result;
-    },
-    []
-  );
+    return result;
+  }, []);
 
   /**
    * Load the farmer's requests and the counts supplied by Laravel.
@@ -244,11 +246,11 @@ export default function FarmerDeliveredRequestsPage() {
         all: Number(payload?.counts?.all ?? records.length),
         needs_response: Number(
           payload?.counts?.needs_response ??
-            records.filter((item) => needsResponse(item.status)).length
+            records.filter((item) => needsResponse(item.status)).length,
         ),
         delivered: Number(
           payload?.counts?.delivered ??
-            records.filter((item) => isDelivered(item.status)).length
+            records.filter((item) => isDelivered(item.status)).length,
         ),
       });
     } catch (err) {
@@ -290,10 +292,7 @@ export default function FarmerDeliveredRequestsPage() {
         }
 
         setFarmerName(
-          user.full_name ||
-            user.name ||
-            user.business_name ||
-            "Farmer"
+          user.full_name || user.name || user.business_name || "Farmer",
         );
 
         localStorage.setItem("harvestlink_user", JSON.stringify(user));
@@ -348,8 +347,7 @@ export default function FarmerDeliveredRequestsPage() {
         apiRequest(`/farmer/requests/${item.id}/delivery`),
       ]);
 
-      const requestPayload =
-        requestResult?.data?.data ?? requestResult?.data;
+      const requestPayload = requestResult?.data?.data ?? requestResult?.data;
 
       const deliveryPayload =
         deliveryResult?.data?.data ?? deliveryResult?.data;
@@ -392,7 +390,6 @@ export default function FarmerDeliveredRequestsPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 font-sans text-gray-900 pb-12">
-
       {/* Error message */}
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -423,8 +420,8 @@ export default function FarmerDeliveredRequestsPage() {
               </h1>
 
               <p className="text-xs text-gray-500 font-medium">
-                Review your assigned supply requests, check delivery records
-                and monitor completed deliveries.
+                Review your assigned supply requests, check delivery records and
+                monitor completed deliveries.
               </p>
             </div>
 
@@ -479,8 +476,8 @@ export default function FarmerDeliveredRequestsPage() {
                   {activeFilter === "DELIVERED"
                     ? "You do not have any delivered or verified requests yet."
                     : activeFilter === "NEEDS_RESPONSE"
-                    ? "You do not have any requests waiting for your response."
-                    : "There are currently no requests assigned to your account."}
+                      ? "You do not have any requests waiting for your response."
+                      : "There are currently no requests assigned to your account."}
                 </p>
 
                 {activeFilter !== "ALL" && (
@@ -561,9 +558,7 @@ export default function FarmerDeliveredRequestsPage() {
                       disabled={detailsLoading}
                       className="bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 font-bold px-4 py-2 rounded-xl text-xs transition-colors disabled:opacity-50"
                     >
-                      {detailsLoading && selectedDetail?.id === item.id
-                        ? "Loading..."
-                        : "View details"}
+                      {detailsLoading ? "Loading..." : "View details"}
                     </button>
 
                     <p className="text-[11px] text-gray-400">
@@ -585,17 +580,16 @@ export default function FarmerDeliveredRequestsPage() {
 
             <p className="text-[11px] text-gray-500 leading-relaxed">
               HarvestLink sends you supply requests when a buyer's demand
-              matches your supply record. You can accept and commit a
-              quantity, or decline if you cannot supply. Your response is
-              recorded when you confirm it. Delivered and verified statuses
-              indicate the delivery progress recorded for your request.
+              matches your supply record. You can accept and commit a quantity,
+              or decline if you cannot supply. Your response is recorded when
+              you confirm it. Delivered and verified statuses indicate the
+              delivery progress recorded for your request.
             </p>
           </div>
         </>
       ) : (
         /* DETAILS VIEW */
         <div className="space-y-6">
-
           <button
             type="button"
             onClick={closeDetails}
@@ -625,24 +619,20 @@ export default function FarmerDeliveredRequestsPage() {
             </div>
           ) : (
             <div className="bg-white border border-gray-200/80 rounded-2xl overflow-hidden shadow-sm">
-
               {/* Status banner */}
               <div className="bg-emerald-50/80 p-4 border-b border-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-2">
                 <BiCheckCircle className="w-5 h-5 text-emerald-700" />
 
                 <span>
-                  {isDelivered(
-                    deliveryDetails?.status || selectedDetail.status
-                  )
+                  {isDelivered(deliveryDetails?.status || selectedDetail.status)
                     ? "Delivery completed"
                     : `Request status: ${getStatusLabel(
-                        deliveryDetails?.status || selectedDetail.status
+                        deliveryDetails?.status || selectedDetail.status,
                       )}`}
                 </span>
               </div>
 
               <div className="p-6 space-y-4 text-xs divide-y divide-gray-100">
-
                 <DetailRow
                   label="COMMODITY"
                   value={
@@ -666,11 +656,13 @@ export default function FarmerDeliveredRequestsPage() {
                   label="BUYER REQUIRED QUANTITY"
                   value={`${formatNumber(
                     requestDetails?.buyer_required_quantity ??
-                      selectedDetail.requested_quantity
-                  )} ${requestDetails?.quantity_unit ||
+                      selectedDetail.requested_quantity,
+                  )} ${
+                    requestDetails?.quantity_unit ||
                     deliveryDetails?.quantity_unit ||
                     selectedDetail.quantity_unit ||
-                    "MT"}`}
+                    "MT"
+                  }`}
                 />
 
                 <DetailRow
@@ -678,32 +670,34 @@ export default function FarmerDeliveredRequestsPage() {
                   value={`${formatNumber(
                     deliveryDetails?.committed_quantity ??
                       requestDetails?.committed_quantity ??
-                      selectedDetail.committed_quantity
-                  )} ${deliveryDetails?.quantity_unit ||
+                      selectedDetail.committed_quantity,
+                  )} ${
+                    deliveryDetails?.quantity_unit ||
                     requestDetails?.quantity_unit ||
                     selectedDetail.quantity_unit ||
-                    "MT"}`}
+                    "MT"
+                  }`}
                   large
                 />
 
                 <DetailRow
                   label="RECEIVED QUANTITY"
-                  value={`${formatNumber(
-                    deliveryDetails?.received_quantity
-                  )} ${deliveryDetails?.quantity_unit ||
+                  value={`${formatNumber(deliveryDetails?.received_quantity)} ${
+                    deliveryDetails?.quantity_unit ||
                     requestDetails?.quantity_unit ||
                     selectedDetail.quantity_unit ||
-                    "MT"}`}
+                    "MT"
+                  }`}
                 />
 
                 <DetailRow
                   label="VERIFIED QUANTITY"
-                  value={`${formatNumber(
-                    deliveryDetails?.verified_quantity
-                  )} ${deliveryDetails?.quantity_unit ||
+                  value={`${formatNumber(deliveryDetails?.verified_quantity)} ${
+                    deliveryDetails?.quantity_unit ||
                     requestDetails?.quantity_unit ||
                     selectedDetail.quantity_unit ||
-                    "MT"}`}
+                    "MT"
+                  }`}
                 />
 
                 <DetailRow
@@ -711,7 +705,7 @@ export default function FarmerDeliveredRequestsPage() {
                   value={formatDate(
                     deliveryDetails?.required_delivery_date ||
                       requestDetails?.required_delivery_date ||
-                      selectedDetail.required_by
+                      selectedDetail.required_by,
                   )}
                 />
 
@@ -733,7 +727,7 @@ export default function FarmerDeliveredRequestsPage() {
                 <div className="pt-4">
                   <div className="bg-emerald-50/60 border border-emerald-200/60 rounded-xl p-3.5 text-xs text-emerald-950">
                     {isDelivered(
-                      deliveryDetails?.status || selectedDetail.status
+                      deliveryDetails?.status || selectedDetail.status,
                     )
                       ? "Your supply is recorded as delivered or verified. The quantities above reflect the delivery information currently recorded for this request."
                       : "The delivery endpoint has returned the current information for this request. Its status has not yet been marked as delivered or verified."}
@@ -820,9 +814,7 @@ function Metric({
 }) {
   return (
     <div>
-      <p className="text-[10px] text-gray-400 font-bold uppercase">
-        {label}
-      </p>
+      <p className="text-[10px] text-gray-400 font-bold uppercase">{label}</p>
 
       <p
         className={`text-sm font-black mt-1 break-words ${

@@ -35,8 +35,7 @@ interface ApiResponse {
   errors?: Record<string, string[]>;
 }
 
-const API_BASE_URL =
-  "https://harvestlink-api-uqzw.onrender.com/api";
+const API_BASE_URL =process.env.API_URL;
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);

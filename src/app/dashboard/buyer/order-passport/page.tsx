@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -11,7 +10,7 @@ import {
   BiSolidTruck,
 } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 type Demand = {
   id?: number | string;
@@ -118,7 +117,9 @@ export default function DemandPassportPage() {
         const user = meResult?.data?.user;
 
         if (!user) {
-          throw new Error("The authenticated user information was not returned.");
+          throw new Error(
+            "The authenticated user information was not returned.",
+          );
         }
 
         if (user.role?.toLowerCase() !== "buyer") {
@@ -150,7 +151,7 @@ export default function DemandPassportPage() {
         if (!demandsResponse.ok) {
           throw new Error(
             demandsResult?.message ||
-              JSON.stringify(demandsResult?.errors || demandsResult)
+              JSON.stringify(demandsResult?.errors || demandsResult),
           );
         }
 
@@ -174,16 +175,18 @@ export default function DemandPassportPage() {
         });
 
         if (selected) {
-          setSelectedDemandId(String(selected.id ?? getDemandReference(selected)));
+          setSelectedDemandId(
+            String(selected.id ?? getDemandReference(selected)),
+          );
         } else if (records.length > 0) {
           setSelectedDemandId(
-            String(records[0].id ?? getDemandReference(records[0]))
+            String(records[0].id ?? getDemandReference(records[0])),
           );
         }
       } catch (err) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Something went wrong."
+            err instanceof Error ? err.message : "Something went wrong.",
           );
         }
       } finally {
@@ -201,7 +204,7 @@ export default function DemandPassportPage() {
   const selectedDemand = useMemo(() => {
     return demands.find(
       (demand) =>
-        String(demand.id ?? getDemandReference(demand)) === selectedDemandId
+        String(demand.id ?? getDemandReference(demand)) === selectedDemandId,
     );
   }, [demands, selectedDemandId]);
 
@@ -221,7 +224,9 @@ export default function DemandPassportPage() {
   if (error) {
     return (
       <div className="max-w-5xl mx-auto bg-red-50 border border-red-200 rounded-2xl p-6">
-        <h2 className="font-bold text-red-900">Unable to load demand passport</h2>
+        <h2 className="font-bold text-red-900">
+          Unable to load demand passport
+        </h2>
         <p className="text-sm text-red-700 mt-2 break-words">{error}</p>
         <button
           onClick={() => window.location.reload()}
@@ -245,9 +250,7 @@ export default function DemandPassportPage() {
         </Link>
 
         <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center">
-          <h2 className="font-black text-lg text-gray-900">
-            No demands found
-          </h2>
+          <h2 className="font-black text-lg text-gray-900">No demands found</h2>
           <p className="text-sm text-gray-500 mt-2">
             You have not created any demands yet.
           </p>
@@ -263,7 +266,9 @@ export default function DemandPassportPage() {
   }
 
   if (!selectedDemand) {
-    return <p className="text-sm text-gray-500">Select a demand to continue.</p>;
+    return (
+      <p className="text-sm text-gray-500">Select a demand to continue.</p>
+    );
   }
 
   const demand = selectedDemand;
@@ -332,7 +337,8 @@ export default function DemandPassportPage() {
             </h1>
 
             <p className="text-sm text-emerald-100 mt-1 capitalize">
-              {demand.commodity || "Commodity"} · {demand.grade || "Specification not provided"}
+              {demand.commodity || "Commodity"} ·{" "}
+              {demand.grade || "Specification not provided"}
             </p>
 
             <p className="text-xs text-emerald-200 mt-1">
@@ -366,10 +372,7 @@ export default function DemandPassportPage() {
               Committed quantity
             </p>
             <p className="text-2xl font-black">
-              {formatQuantity(
-                demand.committed_quantity,
-                unit
-              )}
+              {formatQuantity(demand.committed_quantity, unit)}
             </p>
           </div>
 
