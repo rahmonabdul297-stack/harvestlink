@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -7,9 +6,14 @@ import {
   BiRightArrowAlt,
   BiCheck,
   BiCheckCircle,
-  BiError,
+  BiErrorAlt,
   BiTimeFive,
   BiRefresh,
+  BiBell,
+  BiPackage,
+  BiMapPin,
+  BiCalendar,
+  BiLeaf,
 } from "react-icons/bi";
 
 const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
@@ -24,1234 +28,1536 @@ type ViewState =
 type FilterTab = "ALL" | "NEEDS_RESPONSE" | "DELIVERED";
 
 interface SupplyRequest {
-  id: number | string;
-  reference?: string;
-  commodity?: string;
-  grade?: string;
-  spec?: string;
-  proposed_quantity?: number | string;
-  committed_quantity?: number | string;
-  buyer_required_quantity?: number | string;
-  quantity_unit?: string;
-  guide_price?: number | string;
-  required_delivery_date?: string;
-  response_deadline?: string;
-  aggregation_point?: string | {
-    name?: string;
-    address?: string;
+  id: number;
+  reference: string | null;
+  commodity: string;
+  spec?: string | null;
+  grade?: string | null;
+  requested_quantity: number;
+  proposed_quantity?: number;
+  committed_quantity: number;
+  quantity_unit: string;
+  required_by?: string | null;
+  required_delivery_date?: string | null;
+  aggregation_point?: string | null;
+  image?: string | null;
+  status: string;
+}
+
+interface AggregationPoint {
+  name?: string | null;
+  location?: string | null;
+  state?: string | null;
+}
+
+interface RequestDetails {
+  id: number;
+  reference: string | null;
+  commodity: string;
+  grade?: string | null;
+  proposed_quantity: number;
+  committed_quantity: number;
+  quantity_unit: string;
+  buyer_required_quantity: number;
+  guide_price: number;
+  estimated_value: number;
+  required_delivery_date?: string | null;
+  response_deadline?: string | null;
+  aggregation_point?: AggregationPoint | string | null;
+  status: string;
+  buyer_requirements?: {
+    commodity?: string;
+    grade?: string;
+    total_required?: number;
+    required_delivery_date?: string;
+    aggregation_hub?: string;
   };
-  status?: string;
-  response_status?: string;
-  supply_status?: string;
 }
 
 interface DeliveryDetails {
-  reference?: string;
-  commodity?: string;
-  grade?: string;
-  committed_quantity?: number | string;
-  received_quantity?: number | string;
-  verified_quantity?: number | string;
+  reference?: string | null;
+  commodity?: string | null;
+  grade?: string | null;
+  committed_quantity?: number;
+  received_quantity?: number;
+  verified_quantity?: number;
   quantity_unit?: string;
-  required_delivery_date?: string;
-  aggregation_point?: string | {
-    name?: string;
-    address?: string;
-  };
+  required_delivery_date?: string | null;
+  aggregation_point?: string | null;
   status?: string;
-  [key: string]: unknown;
+  batch_reference?: string | null;
 }
 
-function getPayload(result: any): any {
-  return result?.data?.data ?? result?.data ?? result;
+interface RequestCounts {
+  all: number;
+  needs_response: number;
+  delivered: number;
 }
 
-function getRequests(result: any): SupplyRequest[] {
-  const payload = getPayload(result);
-
-  if (Array.isArray(payload)) return payload;
-
-  if (Array.isArray(payload?.requests)) return payload.requests;
-
-  if (Array.isArray(payload?.data)) return payload.data;
-
-  return [];
+interface ApiError extends Error {
+  status?: number;
 }
 
-function formatNumber(value?: number | string) {
-  if (value === undefined || value === null || value === "") return "0";
+const EMPTY_COUNTS: RequestCounts = {
+  all: 0,
+  needs_response: 0,
+  delivered: 0,
+};
 
-  const number = Number(value);
-
-  return Number.isNaN(number)
-    ? String(value)
-    : number.toLocaleString("en-NG", {
-        maximumFractionDigits: 2,
-      });
-}
-
-function formatDate(value?: string) {
+function formatDate(value?: string | null) {
   if (!value) return "Not specified";
 
-  const date = new Date(value);
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
 
   if (Number.isNaN(date.getTime())) return value;
 
   return date.toLocaleDateString("en-GB", {
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
   });
 }
 
-function getAggregationPoint(
-  value?: SupplyRequest["aggregation_point"] | DeliveryDetails["aggregation_point"]
-) {
+function formatMoney(value?: number | null) {
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    maximumFractionDigits: 2,
+  }).format(Number(value ?? 0));
+}
+
+function formatNumber(value?: number | null) {
+  return new Intl.NumberFormat("en-NG", {
+    maximumFractionDigits: 2,
+  }).format(Number(value ?? 0));
+}
+
+function getStatus(status?: string) {
+  return String(status ?? "").toLowerCase().replaceAll(" ", "_");
+}
+
+function isDelivered(status?: string) {
+  return ["delivered", "verified"].includes(getStatus(status));
+}
+
+function needsResponse(status?: string) {
+  return ["proposed", "pending", "awaiting_response"].includes(
+    getStatus(status)
+  );
+}
+
+function getStatusLabel(status?: string) {
+  const value = getStatus(status);
+
+  const labels: Record<string, string> = {
+    proposed: "Awaiting response",
+    pending: "Awaiting response",
+    awaiting_response: "Awaiting response",
+    committed: "Committed",
+    accepted: "Committed",
+    declined: "Declined",
+    delivered: "Delivered",
+    verified: "Verified",
+  };
+
+  return (
+    labels[value] ??
+    value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) ??
+    "Unknown"
+  );
+}
+
+function getAggregationPoint(value?: AggregationPoint | string | null) {
   if (!value) return "Not specified";
 
   if (typeof value === "string") return value;
 
-  return value.name || value.address || "Not specified";
+  return [value.name, value.location, value.state]
+    .filter(Boolean)
+    .join(", ") || "Not specified";
 }
 
-function getReference(request: SupplyRequest) {
-  return request.reference || `Request #${request.id}`;
-}
-
-function getRequestStatus(request: SupplyRequest) {
-  return (
-    request.response_status ||
-    request.supply_status ||
-    request.status ||
-    ""
-  ).toLowerCase().replace(/[\s-]+/g, "_");
-}
-
-function isDelivered(request: SupplyRequest) {
-  const status = getRequestStatus(request);
-
-  return [
-    "delivered",
-    "completed",
-    "verified",
-    "fully_delivered",
-    "settled",
-  ].includes(status);
-}
-
-function needsResponse(request: SupplyRequest) {
-  const status = getRequestStatus(request);
-
-  return [
-    "pending",
-    "awaiting_response",
-    "needs_response",
-    "proposed",
-    "sent",
-  ].includes(status);
-}
-
-async function apiRequest(
-  endpoint: string,
-  token: string,
-  method = "GET",
-  body?: Record<string, unknown>
-) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    method,
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store",
-  });
-
-  const result = await response.json().catch(() => ({}));
-
-  if (response.status === 401 || response.status === 403) {
-    localStorage.removeItem("harvestlink_token");
-    localStorage.removeItem("harvestlink_user");
-    window.location.replace("/auth/signin");
-
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  if (!response.ok || result?.success === false) {
-    const validationErrors = result?.errors
-      ? Object.values(result.errors).flat().join(" ")
-      : "";
-
-    throw new Error(
-      validationErrors ||
-        result?.message ||
-        "The request could not be completed."
-    );
-  }
-
-  return result;
+function getErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Something went wrong. Please try again.";
 }
 
 export default function FarmerSupplyRequestsPage() {
   const [view, setView] = useState<ViewState>("list");
-  const [filterTab, setFilterTab] = useState<FilterTab>("NEEDS_RESPONSE");
+  const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
 
   const [requests, setRequests] = useState<SupplyRequest[]>([]);
+  const [requestCounts, setRequestCounts] =
+    useState<RequestCounts>(EMPTY_COUNTS);
+
   const [selectedRequest, setSelectedRequest] =
-    useState<SupplyRequest | null>(null);
+    useState<RequestDetails | null>(null);
 
   const [deliveryDetails, setDeliveryDetails] =
     useState<DeliveryDetails | null>(null);
 
-  const [commitmentQty, setCommitmentQty] = useState("");
-  const [agreementAccepted, setAgreementAccepted] = useState(true);
+  const [committedQuantity, setCommittedQuantity] = useState("");
+  const [declineReason, setDeclineReason] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
-  const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [declineReason, setDeclineReason] = useState("");
+  const [farmerName, setFarmerName] = useState("Farmer");
 
   const token =
     typeof window !== "undefined"
       ? localStorage.getItem("harvestlink_token")
       : null;
 
-  // VERIFY FARMER ACCOUNT
+  /**
+   * Central API helper.
+   *
+   * 401 means the authentication token is invalid or expired.
+   * 403 means the authenticated account is not permitted to access
+   * the farmer endpoint, so the user is redirected to onboarding.
+   */
+  const apiRequest = useCallback(
+    async (endpoint: string, options: RequestInit = {}) => {
+      const currentToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("harvestlink_token")
+          : null;
+
+      if (!currentToken) {
+        window.location.href = "/auth/signin";
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      const headers = new Headers(options.headers);
+
+      headers.set("Accept", "application/json");
+      headers.set("Authorization", `Bearer ${currentToken}`);
+
+      if (options.body && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        ...options,
+        headers,
+        cache: "no-store",
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        localStorage.removeItem("harvestlink_token");
+        localStorage.removeItem("harvestlink_user");
+
+        window.location.href = "/auth/signin";
+
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      if (response.status === 403) {
+        window.location.href = "/onboarding";
+
+        throw new Error("This account does not have farmer access.");
+      }
+
+      if (!response.ok) {
+        const validationErrors = result?.errors
+          ? Object.values(result.errors).flat().join(" ")
+          : "";
+
+        const message =
+          validationErrors ||
+          result?.message ||
+          "The request could not be completed.";
+
+        const apiError = new Error(message) as ApiError;
+        apiError.status = response.status;
+
+        throw apiError;
+      }
+
+      return result;
+    },
+    []
+  );
+
+  /**
+   * Load farmer requests.
+   *
+   * Laravel returns:
+   * {
+   *   success: true,
+   *   data: {
+   *     counts: { all, needs_response, delivered },
+   *     requests: []
+   *   }
+   * }
+   */
+  const loadRequests = useCallback(async () => {
+    setError("");
+
+    try {
+      const result = await apiRequest("/farmer/requests");
+
+      const payload = result?.data ?? result;
+
+      const records: SupplyRequest[] = Array.isArray(payload?.requests)
+        ? payload.requests
+        : [];
+
+      setRequests(records);
+
+      setRequestCounts({
+        all: Number(payload?.counts?.all ?? records.length),
+        needs_response: Number(
+          payload?.counts?.needs_response ??
+            records.filter((item) => needsResponse(item.status)).length
+        ),
+        delivered: Number(
+          payload?.counts?.delivered ??
+            records.filter((item) => isDelivered(item.status)).length
+        ),
+      });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }, [apiRequest]);
+
+  /**
+   * Verify the authenticated user before loading farmer data.
+   * The correct endpoint is /api/auth/me.
+   */
   useEffect(() => {
-    let cancelled = false;
+    let mounted = true;
 
-    async function verifyAccount() {
+    async function initialize() {
+      setLoading(true);
+      setError("");
+
+      const savedToken = localStorage.getItem("harvestlink_token");
+
+      if (!savedToken) {
+        window.location.href = "/auth/signin";
+        return;
+      }
+
       try {
-        const savedToken = localStorage.getItem("harvestlink_token");
+        const result = await apiRequest("/auth/me");
 
-        if (!savedToken) {
-          window.location.replace("/auth/signin");
-          return;
-        }
+        if (!mounted) return;
 
-        const result = await apiRequest("/auth/me", savedToken);
-        const user =
-          result?.data?.user ??
-          result?.user ??
-          result?.data;
+        const user = result?.data?.user;
 
         if (!user) {
-          throw new Error("Unable to retrieve your account.");
+          throw new Error("Unable to retrieve your account information.");
         }
 
-        if (user.role?.toLowerCase() !== "farmer") {
-          window.location.replace("/onboarding");
+        if (String(user.role ?? "").toLowerCase() !== "farmer") {
+          window.location.href = "/onboarding";
           return;
         }
+
+        setFarmerName(
+          user.full_name ||
+            user.name ||
+            user.business_name ||
+            "Farmer"
+        );
 
         localStorage.setItem("harvestlink_user", JSON.stringify(user));
 
-        if (!cancelled) {
-          await loadRequests(savedToken, cancelled);
-        }
+        await loadRequests();
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to verify your farmer account."
-          );
-          setLoading(false);
+        if (mounted) {
+          setError(getErrorMessage(err));
         }
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
 
-    verifyAccount();
+    initialize();
 
     return () => {
-      cancelled = true;
+      mounted = false;
     };
-  }, []);
+  }, [apiRequest, loadRequests]);
 
-  // LOAD REQUESTS
-  async function loadRequests(
-    savedToken: string,
-    cancelled = false
-  ) {
-    try {
-      setError("");
-
-      const result = await apiRequest(
-        "/farmer/requests",
-        savedToken
-      );
-
-      const records = getRequests(result);
-
-      if (!cancelled) {
-        setRequests(records);
-      }
-    } catch (err) {
-      if (!cancelled) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load your supply requests."
-        );
-      }
-    } finally {
-      if (!cancelled) {
-        setLoading(false);
-      }
-    }
-  }
-
+  /**
+   * Filter requests using the backend's actual supplier_status values.
+   */
   const filteredRequests = useMemo(() => {
-    if (filterTab === "NEEDS_RESPONSE") {
-      return requests.filter(needsResponse);
+    if (activeTab === "NEEDS_RESPONSE") {
+      return requests.filter((request) => needsResponse(request.status));
     }
 
-    if (filterTab === "DELIVERED") {
-      return requests.filter(isDelivered);
+    if (activeTab === "DELIVERED") {
+      return requests.filter((request) => isDelivered(request.status));
     }
 
     return requests;
-  }, [requests, filterTab]);
+  }, [requests, activeTab]);
 
-  const needsResponseCount = requests.filter(needsResponse).length;
-  const deliveredCount = requests.filter(isDelivered).length;
-
-  const guidePrice = Number(selectedRequest?.guide_price || 0);
-  const estimatedValue = Number(commitmentQty || 0) * guidePrice;
-
-  const quantityUnit = selectedRequest?.quantity_unit || "";
-
-  // OPEN REQUEST DETAILS
-  async function openRequest(request: SupplyRequest) {
-    if (!token) {
-      window.location.replace("/auth/signin");
-      return;
-    }
+  /**
+   * Fetch a single request before displaying its review screen.
+   */
+  const openRequest = async (request: SupplyRequest) => {
+    setError("");
+    setSuccessMessage("");
+    setActionLoading(true);
 
     try {
-      setActionLoading(true);
-      setActionError("");
-      setSelectedRequest(request);
+      const result = await apiRequest(`/farmer/requests/${request.id}`);
 
-      const result = await apiRequest(
-        `/farmer/requests/${request.id}`,
-        token
-      );
+      const details: RequestDetails = result?.data?.data ?? result?.data;
 
-      const payload = getPayload(result);
-
-      const details =
-        payload?.request ??
-        payload?.data?.request ??
-        payload;
+      if (!details) {
+        throw new Error("Unable to retrieve this request.");
+      }
 
       setSelectedRequest(details);
-      setCommitmentQty(
-        String(details?.proposed_quantity ?? "")
+      setCommittedQuantity(
+        String(
+          details.committed_quantity > 0
+            ? details.committed_quantity
+            : details.proposed_quantity ?? ""
+        )
       );
 
-      setAgreementAccepted(true);
+      if (isDelivered(details.status)) {
+        await openDeliveryDetails(request.id, details);
+        return;
+      }
+
       setView("review");
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load request details."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
-  }
+  };
 
-  // OPEN DELIVERY DETAILS
-  async function openDelivery(request: SupplyRequest) {
-    if (!token) {
-      window.location.replace("/auth/signin");
-      return;
-    }
+  /**
+   * Fetch delivery details for the selected request.
+   */
+  const openDeliveryDetails = async (
+    requestId: number,
+    details?: RequestDetails
+  ) => {
+    setError("");
+    setActionLoading(true);
 
     try {
-      setActionLoading(true);
-      setActionError("");
-      setSelectedRequest(request);
-      setDeliveryDetails(null);
-
       const result = await apiRequest(
-        `/farmer/requests/${request.id}/delivery`,
-        token
+        `/farmer/requests/${requestId}/delivery`
       );
 
-      const payload = getPayload(result);
+      const payload: DeliveryDetails =
+        result?.data?.data ?? result?.data;
 
-      setDeliveryDetails(
-        payload?.delivery ??
-        payload?.data?.delivery ??
-        payload
-      );
+      if (!payload) {
+        throw new Error("Unable to retrieve delivery information.");
+      }
+
+      setDeliveryDetails(payload);
+
+      if (details) {
+        setSelectedRequest(details);
+      }
 
       setView("delivered-details");
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load delivery details."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
-  }
+  };
 
-  // ACCEPT REQUEST AND COMMIT SUPPLY
-  async function confirmCommitment() {
-    if (!token || !selectedRequest) return;
+  /**
+   * Accept a supply request.
+   *
+   * Backend validation requires:
+   * committed_quantity: numeric, minimum 0.01
+   * agreement_accepted: accepted
+   */
+  const acceptRequest = async () => {
+    if (!selectedRequest) return;
 
-    const quantity = Number(commitmentQty);
+    const quantity = Number(committedQuantity);
 
     if (!Number.isFinite(quantity) || quantity <= 0) {
-      setActionError("Enter a valid commitment quantity greater than zero.");
-      return;
-    }
-
-    if (!agreementAccepted) {
-      setActionError("You must accept the commitment agreement.");
+      setError("Please enter a valid commitment quantity.");
       return;
     }
 
     if (
-      selectedRequest.proposed_quantity !== undefined &&
-      quantity > Number(selectedRequest.proposed_quantity)
+      quantity > Number(selectedRequest.buyer_required_quantity || 0)
     ) {
-      setActionError(
-        "Your commitment cannot exceed the proposed quantity."
-      );
+      setError("Your commitment cannot exceed the buyer's required quantity.");
       return;
     }
 
-    try {
-      setActionLoading(true);
-      setActionError("");
+    setError("");
+    setSuccessMessage("");
+    setActionLoading(true);
 
-      const result = await apiRequest(
+    try {
+      await apiRequest(
         `/farmer/requests/${selectedRequest.id}/accept`,
-        token,
-        "POST",
         {
-          committed_quantity: quantity,
-          agreement_accepted: true,
+          method: "POST",
+          body: JSON.stringify({
+            committed_quantity: quantity,
+            agreement_accepted: true,
+          }),
         }
       );
-
-      const payload = getPayload(result);
 
       setSelectedRequest((previous) =>
         previous
           ? {
               ...previous,
-              committed_quantity:
-                payload?.committed_quantity ??
-                payload?.commitment?.committed_quantity ??
-                quantity,
-              response_status: "accepted",
+              committed_quantity: quantity,
+              status: "committed",
             }
-          : previous
+          : null
       );
 
-      setSuccessMessage(
-        result?.message || "Your supply commitment was recorded successfully."
-      );
+      setSuccessMessage("Your supply commitment has been submitted.");
+
+      await loadRequests();
 
       setView("confirmation");
-
-      await loadRequests(token);
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : "Unable to record your commitment."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
-  }
+  };
 
-  // DECLINE REQUEST
-  async function declineRequest() {
-    if (!token || !selectedRequest) return;
+  /**
+   * Decline a supply request.
+   */
+  const declineRequest = async () => {
+    if (!selectedRequest) return;
 
-    const confirmed = window.confirm(
-      "Are you sure you want to decline this supply request?"
-    );
-
-    if (!confirmed) return;
+    setError("");
+    setActionLoading(true);
 
     try {
-      setActionLoading(true);
-      setActionError("");
-
       await apiRequest(
         `/farmer/requests/${selectedRequest.id}/decline`,
-        token,
-        "POST",
         {
-          reason: declineReason.trim() || null,
+          method: "POST",
+          body: JSON.stringify({
+            reason: declineReason.trim() || null,
+          }),
         }
       );
 
-      setView("list");
+      setSuccessMessage("You have declined this supply request.");
+
+      await loadRequests();
+
       setSelectedRequest(null);
       setDeclineReason("");
-
-      await loadRequests(token);
+      setView("list");
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : "Unable to decline this request."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
-  }
+  };
 
-  const backToList = () => {
-    setView("list");
-    setActionError("");
+  const goBackToList = () => {
+    setError("");
+    setSuccessMessage("");
     setSelectedRequest(null);
     setDeliveryDetails(null);
+    setCommittedQuantity("");
+    setDeclineReason("");
+    setView("list");
   };
+
+  const selectedStatus = getStatus(selectedRequest?.status);
+
+  const canRespond =
+    !!selectedRequest && needsResponse(selectedRequest.status);
+
+  const aggregationPoint = getAggregationPoint(
+    selectedRequest?.aggregation_point
+  );
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
-        <div className="w-9 h-9 border-4 border-emerald-200 border-t-[#0f4022] rounded-full animate-spin" />
-        <p className="text-sm font-semibold text-gray-500">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
+        <div className="h-10 w-10 rounded-full border-4 border-green-100 border-t-green-700 animate-spin" />
+        <p className="text-sm font-medium text-gray-500">
           Loading your supply requests...
         </p>
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="max-w-xl mx-auto mt-10 bg-white border border-red-200 rounded-2xl p-6 text-center">
-        <BiError className="w-10 h-10 text-red-500 mx-auto mb-3" />
+  return (
+    <div className="w-full space-y-6 pb-10">
+      {/* Page heading */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm text-gray-500">
+            Welcome back, {farmerName}
+          </p>
 
-        <h2 className="font-bold text-gray-900">
-          Unable to load supply requests
-        </h2>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">
+            Supply Requests
+          </h1>
 
-        <p className="text-sm text-gray-500 mt-2">{error}</p>
+          <p className="mt-1 text-sm text-gray-500">
+            Manage buyer requests, confirm your supply commitments and track deliveries.
+          </p>
+        </div>
 
         <button
-          onClick={() => window.location.reload()}
-          className="mt-5 inline-flex items-center gap-2 bg-[#0f4022] text-white px-5 py-2.5 rounded-xl text-sm font-bold"
+          type="button"
+          onClick={loadRequests}
+          disabled={actionLoading}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
         >
-          <BiRefresh className="w-4 h-4" />
-          Try again
+          <BiRefresh className="text-lg" />
+          Refresh requests
         </button>
       </div>
-    );
-  }
 
-  return (
-    <div className="max-w-3xl mx-auto font-sans text-gray-900 pb-12">
+      {/* Error message */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <BiErrorAlt className="mt-0.5 shrink-0 text-lg" />
+          <div className="flex-1">{error}</div>
 
-      {/* ACTION ERROR */}
-      {actionError && (
-        <div className="mb-5 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-xs flex items-start gap-2">
-          <BiError className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{actionError}</span>
           <button
-            onClick={() => setActionError("")}
-            className="ml-auto font-bold"
+            type="button"
+            onClick={() => setError("")}
+            className="font-bold"
+            aria-label="Dismiss error"
           >
             ×
           </button>
         </div>
       )}
 
-      {/* LOADING ACTION */}
-      {actionLoading && (
-        <div className="mb-5 flex items-center gap-2 text-xs text-emerald-800 font-semibold">
-          <div className="w-4 h-4 border-2 border-emerald-200 border-t-emerald-800 rounded-full animate-spin" />
-          Processing...
+      {/* Success message */}
+      {successMessage && view !== "confirmation" && (
+        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+          <BiCheckCircle className="text-lg" />
+          {successMessage}
         </div>
       )}
 
-      {/* ==========================================
-          VIEW 1: REQUEST LIST
-         ========================================== */}
+      {/* LIST VIEW */}
       {view === "list" && (
-        <div className="space-y-6">
+        <>
+          {/* Summary cards */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <SummaryCard
+              label="All requests"
+              value={requestCounts.all}
+              icon={<BiPackage />}
+              description="Requests assigned to you"
+            />
 
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-              Your requests
-            </h1>
-            <p className="text-xs text-gray-500 font-medium">
-              Supply requests from HarvestLink on behalf of buyers.
-              Review and commit to the requests that work for you.
-            </p>
-          </div>
+            <SummaryCard
+              label="Needs response"
+              value={requestCounts.needs_response}
+              icon={<BiTimeFive />}
+              description="Requests awaiting your decision"
+              highlight
+            />
 
-          {/* FILTER TABS */}
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-            {([
-              ["ALL", "All", requests.length],
-              ["NEEDS_RESPONSE", "Needs response", needsResponseCount],
-              ["DELIVERED", "Delivered", deliveredCount],
-            ] as const).map(([value, label, count]) => (
-              <button
-                key={value}
-                onClick={() => setFilterTab(value)}
-                className={`px-3.5 py-1.5 rounded-xl border transition-colors ${
-                  filterTab === value
-                    ? "bg-[#0f4022] text-white border-[#0f4022]"
-                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
-                }`}
-              >
-                {label} <span className="text-[10px] opacity-80">{count}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* REQUEST CARDS */}
-          {filteredRequests.length > 0 ? (
-            <div className="space-y-4">
-              {filteredRequests.map((request) => {
-                const delivered = isDelivered(request);
-                const pending = needsResponse(request);
-
-                return (
-                  <div
-                    key={request.id}
-                    className={`border rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs ${
-                      pending
-                        ? "border-amber-300 bg-[#fffdf5]"
-                        : "border-gray-200/80 bg-white"
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                      <span className="font-mono font-bold text-gray-500 text-[11px]">
-                        {getReference(request)}
-                      </span>
-
-                      <span
-                        className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md self-start ${
-                          delivered
-                            ? "bg-emerald-100 text-emerald-900"
-                            : pending
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        • {delivered ? "Delivered" : request.response_status || request.supply_status || request.status || "In progress"}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <h3 className="font-extrabold text-base text-gray-900 capitalize">
-                        {request.commodity || "Commodity"}
-                      </h3>
-                      <p className="text-xs text-gray-500 font-medium">
-                        {request.grade || request.spec || "Grade not specified"}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs pt-1">
-                      <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">
-                          Proposed quantity
-                        </p>
-                        <p className="text-base font-black text-gray-900 mt-0.5">
-                          {formatNumber(request.proposed_quantity)} {request.quantity_unit || ""}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">
-                          Your commitment
-                        </p>
-                        <p className="text-base font-black text-emerald-800 mt-0.5">
-                          {formatNumber(request.committed_quantity)} {request.quantity_unit || ""}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">
-                          Required by
-                        </p>
-                        <p className="text-xs font-bold text-gray-800 mt-1">
-                          {formatDate(request.required_delivery_date)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">
-                          Drop-off point
-                        </p>
-                        <p className="text-xs font-bold text-gray-800 mt-1">
-                          {getAggregationPoint(request.aggregation_point)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {pending && request.response_deadline && (
-                      <div className="text-[11px] text-amber-800 flex items-center gap-1">
-                        <BiTimeFive className="w-4 h-4" />
-                        Respond by {formatDate(request.response_deadline)}
-                      </div>
-                    )}
-
-                    <div className="pt-2 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                      <button
-                        disabled={actionLoading}
-                        onClick={() =>
-                          delivered
-                            ? openDelivery(request)
-                            : openRequest(request)
-                        }
-                        className="bg-[#0f4022] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl text-xs inline-flex items-center gap-2"
-                      >
-                        {delivered ? "View delivery details" : "Review request"}
-                        <BiRightArrowAlt className="w-4 h-4" />
-                      </button>
-
-                      <p className="text-[10px] text-gray-400">
-                        {delivered
-                          ? "View the recorded delivery and verification details."
-                          : "Review the request before making your decision."}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="bg-white border border-gray-200 rounded-2xl p-8 text-center">
-              <BiBell className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-              <h3 className="font-bold text-sm text-gray-800">
-                No requests found
-              </h3>
-              <p className="text-xs text-gray-400 mt-1">
-                There are no requests in this category at the moment.
-              </p>
-            </div>
-          )}
-
-          {/* EDUCATIONAL FOOTER */}
-          <div className="bg-[#f8faf9] border border-gray-200/80 rounded-2xl p-5 space-y-2 text-xs">
-            <h4 className="font-bold text-gray-900">
-              What is a supply request?
-            </h4>
-            <p className="text-[11px] text-gray-500 leading-relaxed">
-              HarvestLink sends you supply requests when a buyer's demand
-              matches your supply record. You can accept and commit a quantity,
-              or decline if you cannot supply. Your response is recorded only
-              after you confirm it.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* ==========================================
-          VIEW 2: REQUEST REVIEW
-         ========================================== */}
-      {view === "review" && selectedRequest && (
-        <div className="space-y-6">
-          <button
-            onClick={backToList}
-            className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 font-semibold"
-          >
-            <BiLeftArrowAlt className="w-4 h-4" />
-            Back to requests
-          </button>
-
-          <div className="space-y-1">
-            <p className="text-[10px] font-mono font-bold text-gray-400">
-              {getReference(selectedRequest)}
-            </p>
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight capitalize">
-              Match request — {selectedRequest.commodity}
-            </h1>
-            <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold px-2 py-1 rounded-md mt-1">
-              <BiTimeFive className="w-3 h-3" />
-              {selectedRequest.response_deadline
-                ? `Respond by ${formatDate(selectedRequest.response_deadline)}`
-                : "Awaiting your response"}
-            </span>
-          </div>
-
-          <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
-            <div className="bg-[#0f4022] text-white px-5 py-3 text-[10px] font-bold uppercase tracking-wider">
-              Supply request details
-            </div>
-
-            <div className="p-6 space-y-4 text-xs">
-              <div>
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  Commodity
-                </span>
-                <p className="font-extrabold text-lg text-gray-900 mt-1 capitalize">
-                  {selectedRequest.commodity || "Not specified"}
-                </p>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  Grade / specification
-                </span>
-                <p className="font-extrabold text-gray-900 mt-1">
-                  {selectedRequest.grade || selectedRequest.spec || "Not specified"}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                    Proposed quantity
-                  </span>
-                  <p className="text-xl font-black text-gray-900 mt-1">
-                    {formatNumber(selectedRequest.proposed_quantity)} {quantityUnit}
-                  </p>
-                </div>
-
-                <div>
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                    Buyer requirement
-                  </span>
-                  <p className="text-xl font-black text-gray-900 mt-1">
-                    {formatNumber(selectedRequest.buyer_required_quantity)} {quantityUnit}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  Required delivery date
-                </span>
-                <p className="font-extrabold text-gray-900 mt-1">
-                  {formatDate(selectedRequest.required_delivery_date)}
-                </p>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  Aggregation hub
-                </span>
-                <p className="font-extrabold text-gray-900 mt-1">
-                  {getAggregationPoint(selectedRequest.aggregation_point)}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 space-y-2 text-xs">
-            <h3 className="font-bold text-emerald-950">
-              Your proposed contribution
-            </h3>
-            <p className="text-3xl font-black text-emerald-900">
-              {formatNumber(selectedRequest.proposed_quantity)} {quantityUnit}
-            </p>
-            <p className="text-[11px] text-emerald-900/80">
-              This is the quantity proposed for your supply contribution.
-              You can review the amount before confirming your commitment.
-            </p>
-          </div>
-
-          {selectedRequest.guide_price !== undefined &&
-            selectedRequest.guide_price !== null && (
-              <div className="bg-white border border-gray-200 rounded-2xl p-5 text-xs">
-                <span className="text-[10px] text-gray-400 font-bold uppercase">
-                  Indicative guide price
-                </span>
-                <p className="text-xl font-black text-gray-900 mt-1">
-                  ₦{formatNumber(selectedRequest.guide_price)}
-                  <span className="text-xs font-medium text-gray-500">
-                    {" "}per {quantityUnit || "unit"}
-                  </span>
-                </p>
-                <p className="text-[10px] text-gray-400 mt-1">
-                  Subject to verification and commercial agreement.
-                </p>
-              </div>
-            )}
-
-          <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-[11px] text-gray-600">
-            You are free to accept or decline this request based on your
-            actual available supply. No commitment is recorded until you
-            confirm it.
-          </div>
-
-          <div className="space-y-3">
-            <label className="block text-xs font-bold text-gray-700">
-              Reason for declining (optional)
-            </label>
-            <textarea
-              value={declineReason}
-              onChange={(event) => setDeclineReason(event.target.value)}
-              rows={2}
-              maxLength={500}
-              placeholder="Tell us why you cannot fulfil this request..."
-              className="w-full border border-gray-200 rounded-xl p-3 text-xs outline-none focus:ring-2 focus:ring-[#0f4022]"
+            <SummaryCard
+              label="Delivered"
+              value={requestCounts.delivered}
+              icon={<BiCheckCircle />}
+              description="Delivered or verified requests"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              disabled={actionLoading}
-              onClick={declineRequest}
-              className="w-full sm:w-1/3 bg-white hover:bg-red-50 border border-red-300 text-red-700 font-bold py-3 px-4 rounded-xl text-xs disabled:opacity-50"
-            >
-              Decline request
-            </button>
+          {/* Request filters */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Your requests
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Select a request to view its details.
+              </p>
+            </div>
 
-            <button
-              disabled={actionLoading}
-              onClick={() => setView("commit-form")}
-              className="w-full sm:w-2/3 bg-[#0f4022] hover:bg-emerald-800 text-white font-bold py-3 px-4 rounded-xl text-xs inline-flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              Review my contribution
-              <BiRightArrowAlt className="w-4 h-4" />
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <FilterButton
+                active={activeTab === "ALL"}
+                onClick={() => setActiveTab("ALL")}
+                label={`All (${requestCounts.all})`}
+              />
+
+              <FilterButton
+                active={activeTab === "NEEDS_RESPONSE"}
+                onClick={() => setActiveTab("NEEDS_RESPONSE")}
+                label={`Needs response (${requestCounts.needs_response})`}
+              />
+
+              <FilterButton
+                active={activeTab === "DELIVERED"}
+                onClick={() => setActiveTab("DELIVERED")}
+                label={`Delivered (${requestCounts.delivered})`}
+              />
+            </div>
+          </div>
+
+          {/* Requests */}
+          {filteredRequests.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+                <BiBell className="text-2xl" />
+              </div>
+
+              <h3 className="mt-4 font-bold text-gray-900">
+                No requests found
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-sm text-sm text-gray-500">
+                {activeTab === "NEEDS_RESPONSE"
+                  ? "You currently have no supply requests waiting for your response."
+                  : activeTab === "DELIVERED"
+                  ? "You have no delivered or verified requests yet."
+                  : "There are currently no supply requests assigned to your account."}
+              </p>
+
+              {activeTab !== "ALL" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("ALL")}
+                  className="mt-5 text-sm font-semibold text-green-700 hover:text-green-800"
+                >
+                  View all requests
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {filteredRequests.map((request) => (
+                <div
+                  key={request.id}
+                  className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-green-200 hover:shadow-md"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-lg font-bold text-gray-900">
+                          {request.commodity}
+                        </h3>
+
+                        <StatusBadge status={request.status} />
+                      </div>
+
+                      <p className="mt-1 text-xs font-medium text-gray-400">
+                        Reference: {request.reference || `REQ-${request.id}`}
+                      </p>
+
+                      <p className="mt-2 text-sm text-gray-600">
+                        Grade: {request.spec || request.grade || "Not specified"}
+                      </p>
+
+                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <InfoItem
+                          icon={<BiPackage />}
+                          label="Buyer required quantity"
+                          value={`${formatNumber(
+                            request.requested_quantity
+                          )} ${request.quantity_unit || "MT"}`}
+                        />
+
+                        <InfoItem
+                          icon={<BiCheckCircle />}
+                          label="Committed quantity"
+                          value={`${formatNumber(
+                            request.committed_quantity
+                          )} ${request.quantity_unit || "MT"}`}
+                        />
+
+                        <InfoItem
+                          icon={<BiCalendar />}
+                          label="Required by"
+                          value={formatDate(
+                            request.required_by ||
+                              request.required_delivery_date
+                          )}
+                        />
+                      </div>
+
+                      <div className="mt-3 flex items-start gap-2 text-sm text-gray-500">
+                        <BiMapPin className="mt-0.5 shrink-0 text-lg" />
+                        <span>
+                          {request.aggregation_point || "Aggregation point not specified"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => openRequest(request)}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:opacity-50 sm:w-auto"
+                      >
+                        {actionLoading ? "Loading..." : "View request"}
+                        <BiRightArrowAlt className="text-xl" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* REVIEW VIEW */}
+      {view === "review" && selectedRequest && (
+        <div className="space-y-5">
+          <button
+            type="button"
+            onClick={goBackToList}
+            className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-green-700"
+          >
+            <BiLeftArrowAlt className="text-xl" />
+            Back to requests
+          </button>
+
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-7">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Supply request
+                </p>
+
+                <h2 className="mt-1 text-2xl font-bold text-gray-900">
+                  {selectedRequest.commodity}
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Reference: {selectedRequest.reference || `REQ-${selectedRequest.id}`}
+                </p>
+              </div>
+
+              <StatusBadge status={selectedRequest.status} />
+            </div>
+
+            <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailCard
+                label="Commodity"
+                value={selectedRequest.commodity}
+              />
+
+              <DetailCard
+                label="Grade / Specification"
+                value={selectedRequest.grade || "Not specified"}
+              />
+
+              <DetailCard
+                label="Buyer required quantity"
+                value={`${formatNumber(
+                  selectedRequest.buyer_required_quantity
+                )} ${selectedRequest.quantity_unit}`}
+              />
+
+              <DetailCard
+                label="Proposed quantity"
+                value={`${formatNumber(
+                  selectedRequest.proposed_quantity
+                )} ${selectedRequest.quantity_unit}`}
+              />
+
+              <DetailCard
+                label="Committed quantity"
+                value={`${formatNumber(
+                  selectedRequest.committed_quantity
+                )} ${selectedRequest.quantity_unit}`}
+              />
+
+              <DetailCard
+                label="Guide price"
+                value={formatMoney(selectedRequest.guide_price)}
+              />
+
+              <DetailCard
+                label="Estimated value"
+                value={formatMoney(selectedRequest.estimated_value)}
+              />
+
+              <DetailCard
+                label="Required delivery date"
+                value={formatDate(selectedRequest.required_delivery_date)}
+              />
+
+              <DetailCard
+                label="Response deadline"
+                value={formatDate(selectedRequest.response_deadline)}
+              />
+            </div>
+
+            <div className="mt-5 rounded-xl bg-gray-50 p-4">
+              <div className="flex items-start gap-3">
+                <BiMapPin className="mt-0.5 text-xl text-green-700" />
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                    Aggregation point
+                  </p>
+
+                  <p className="mt-1 text-sm font-semibold text-gray-900">
+                    {aggregationPoint}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {selectedRequest.buyer_requirements && (
+              <div className="mt-5 rounded-xl border border-gray-200 p-4">
+                <h3 className="font-bold text-gray-900">
+                  Buyer requirements
+                </h3>
+
+                <div className="mt-3 space-y-2 text-sm text-gray-600">
+                  <p>
+                    Commodity:{" "}
+                    <span className="font-semibold text-gray-900">
+                      {selectedRequest.buyer_requirements.commodity ||
+                        selectedRequest.commodity}
+                    </span>
+                  </p>
+
+                  <p>
+                    Grade:{" "}
+                    <span className="font-semibold text-gray-900">
+                      {selectedRequest.buyer_requirements.grade ||
+                        selectedRequest.grade ||
+                        "Not specified"}
+                    </span>
+                  </p>
+
+                  <p>
+                    Total required:{" "}
+                    <span className="font-semibold text-gray-900">
+                      {formatNumber(
+                        selectedRequest.buyer_requirements.total_required ??
+                          selectedRequest.buyer_required_quantity
+                      )}{" "}
+                      {selectedRequest.quantity_unit}
+                    </span>
+                  </p>
+
+                  <p>
+                    Delivery date:{" "}
+                    <span className="font-semibold text-gray-900">
+                      {formatDate(
+                        selectedRequest.buyer_requirements.required_delivery_date ||
+                          selectedRequest.required_delivery_date
+                      )}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {canRespond ? (
+              <div className="mt-7 flex flex-col gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setView("commit-form")}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:opacity-50"
+                >
+                  Accept and commit
+                  <BiRightArrowAlt className="text-xl" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setDeclineReason("")}
+                  className="rounded-xl border border-red-200 px-6 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                  // Opens the decline section below.
+                >
+                  Decline request
+                </button>
+              </div>
+            ) : (
+              <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+                This request has already been responded to. You can review its
+                information, but it is no longer awaiting a response.
+              </div>
+            )}
+
+            {canRespond && (
+              <DeclinePanel
+                reason={declineReason}
+                setReason={setDeclineReason}
+                onDecline={declineRequest}
+                loading={actionLoading}
+              />
+            )}
+
+            {selectedStatus === "committed" && (
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDeliveryDetails(selectedRequest.id, selectedRequest)
+                  }
+                  disabled={actionLoading}
+                  className="rounded-xl border border-green-200 px-5 py-3 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50"
+                >
+                  View delivery information
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ==========================================
-          VIEW 3: COMMITMENT FORM
-         ========================================== */}
+      {/* COMMITMENT FORM VIEW */}
       {view === "commit-form" && selectedRequest && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <button
+            type="button"
             onClick={() => setView("review")}
-            className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 font-semibold"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-green-700"
           >
-            <BiLeftArrowAlt className="w-4 h-4" />
-            Back to request details
+            <BiLeftArrowAlt className="text-xl" />
+            Back to request
           </button>
 
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-              How much can you commit?
-            </h1>
-            <p className="text-xs text-gray-500 font-medium">
-              Enter the quantity of{" "}
-              <strong className="text-gray-900 capitalize">
-                {selectedRequest.commodity}
-              </strong>{" "}
-              you can deliver.
-            </p>
-          </div>
+          <div className="mx-auto max-w-2xl rounded-2xl border border-gray-200 bg-white p-5 sm:p-8">
+            <div className="text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-50 text-green-700">
+                <BiLeaf className="text-3xl" />
+              </div>
 
-          <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 grid grid-cols-2 gap-4 text-xs">
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                Proposed by HarvestLink
-              </span>
-              <p className="text-xl font-black text-gray-900 mt-1">
-                {formatNumber(selectedRequest.proposed_quantity)} {quantityUnit}
+              <h2 className="mt-4 text-xl font-bold text-gray-900">
+                Confirm your supply commitment
+              </h2>
+
+              <p className="mt-2 text-sm text-gray-500">
+                Enter the quantity you can reliably supply for this request.
               </p>
             </div>
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                Aggregation hub
-              </span>
-              <p className="font-extrabold text-gray-900 mt-1">
-                {getAggregationPoint(selectedRequest.aggregation_point)}
-              </p>
+
+            <div className="mt-7 rounded-xl bg-gray-50 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500">
+                  Commodity
+                </span>
+
+                <span className="font-semibold text-gray-900">
+                  {selectedRequest.commodity}
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500">
+                  Buyer required quantity
+                </span>
+
+                <span className="font-semibold text-gray-900">
+                  {formatNumber(
+                    selectedRequest.buyer_required_quantity
+                  )}{" "}
+                  {selectedRequest.quantity_unit}
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500">
+                  Required delivery date
+                </span>
+
+                <span className="font-semibold text-gray-900">
+                  {formatDate(selectedRequest.required_delivery_date)}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4 shadow-xs">
-            <label className="block text-xs font-bold text-gray-900">
-              Your commitment ({quantityUnit || "quantity"})
-            </label>
+            <div className="mt-6">
+              <label
+                htmlFor="committedQuantity"
+                className="mb-2 block text-sm font-semibold text-gray-800"
+              >
+                Quantity you can commit ({selectedRequest.quantity_unit})
+              </label>
 
-            <div className="flex items-center gap-3">
               <input
+                id="committedQuantity"
                 type="number"
                 min="0.01"
-                step="any"
-                max={
-                  selectedRequest.proposed_quantity !== undefined
-                    ? Number(selectedRequest.proposed_quantity)
-                    : undefined
-                }
-                value={commitmentQty}
-                onChange={(event) => setCommitmentQty(event.target.value)}
-                className="w-40 p-3 text-center text-lg font-extrabold border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0f4022]"
-              />
-              <span className="text-xs font-bold text-gray-600">
-                {quantityUnit}
-              </span>
-            </div>
-
-            {selectedRequest.proposed_quantity !== undefined && (
-              <p className="text-[10px] text-gray-400">
-                Maximum proposed quantity:{" "}
-                {formatNumber(selectedRequest.proposed_quantity)} {quantityUnit}
-              </p>
-            )}
-          </div>
-
-          {guidePrice > 0 && (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 space-y-1 text-xs">
-              <span className="text-[10px] font-bold text-emerald-800 uppercase block">
-                Estimated value at guide price
-              </span>
-              <p className="text-2xl font-black text-emerald-900">
-                ₦{formatNumber(estimatedValue)}
-              </p>
-              <p className="text-[10px] text-gray-500 pt-1">
-                Indicative estimate only. Final commercial terms may differ.
-              </p>
-            </div>
-          )}
-
-          <div className="bg-[#fffdf0] border border-amber-300/80 rounded-2xl p-4 text-xs">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={agreementAccepted}
+                max={selectedRequest.buyer_required_quantity}
+                step="0.01"
+                value={committedQuantity}
                 onChange={(event) =>
-                  setAgreementAccepted(event.target.checked)
+                  setCommittedQuantity(event.target.value)
                 }
-                className="accent-[#0f4022] w-4 h-4 mt-0.5 rounded-md"
+                placeholder="Enter quantity"
+                className="w-full rounded-xl border border-gray-300 px-4 py-3 text-lg font-semibold text-gray-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
               />
-              <span className="text-amber-950 font-medium leading-relaxed">
-                I understand that by confirming, I am committing to deliver{" "}
-                <strong className="font-extrabold">
-                  {commitmentQty || "0"} {quantityUnit}
-                </strong>{" "}
-                of{" "}
-                <strong className="font-extrabold capitalize">
-                  {selectedRequest.commodity}
-                </strong>{" "}
-                to{" "}
-                <strong className="font-extrabold">
-                  {getAggregationPoint(selectedRequest.aggregation_point)}
-                </strong>{" "}
-                by{" "}
-                <strong className="font-extrabold">
-                  {formatDate(selectedRequest.required_delivery_date)}
-                </strong>
-                .
-              </span>
-            </label>
-          </div>
 
-          <div className="flex items-center justify-between gap-3 pt-2">
-            <button
-              onClick={() => setView("review")}
-              className="bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold px-5 py-3 rounded-xl text-xs"
-            >
-              Cancel
-            </button>
+              <p className="mt-2 text-xs text-gray-500">
+                Your commitment must be greater than zero and cannot exceed
+                the buyer's required quantity.
+              </p>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-green-100 bg-green-50 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-green-700">
+                Estimated commitment value
+              </p>
+
+              <p className="mt-1 text-2xl font-bold text-green-800">
+                {formatMoney(
+                  Number(committedQuantity || 0) *
+                    Number(selectedRequest.guide_price || 0)
+                )}
+              </p>
+
+              <p className="mt-1 text-xs text-green-700">
+                Based on the guide price provided for this request.
+              </p>
+            </div>
+
+            <div className="mt-6 rounded-xl border border-gray-200 p-4">
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  id="agreement"
+                  className="mt-1 h-4 w-4 accent-green-700"
+                  onChange={(event) => {
+                    setAgreementAccepted(event.target.checked);
+                  }}
+                  checked={agreementAccepted}
+                />
+
+                <span className="text-sm leading-6 text-gray-600">
+                  I confirm that the quantity entered above is available for
+                  supply and that I agree to the requirements and delivery
+                  conditions of this request.
+                </span>
+              </label>
+            </div>
 
             <button
+              type="button"
+              onClick={acceptRequest}
               disabled={
                 actionLoading ||
                 !agreementAccepted ||
-                !commitmentQty ||
-                Number(commitmentQty) <= 0
+                !Number(committedQuantity) ||
+                Number(committedQuantity) <= 0
               }
-              onClick={confirmCommitment}
-              className="bg-[#0f4022] hover:bg-emerald-800 disabled:opacity-50 text-white font-bold py-3 px-6 rounded-xl text-xs transition-colors"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {actionLoading
-                ? "Submitting..."
-                : `Confirm — commit ${commitmentQty || 0} ${quantityUnit}`}
+              {actionLoading ? "Submitting commitment..." : "Confirm commitment"}
+              <BiRightArrowAlt className="text-xl" />
             </button>
           </div>
         </div>
       )}
 
-      {/* ==========================================
-          VIEW 4: CONFIRMATION
-         ========================================== */}
+      {/* CONFIRMATION VIEW */}
       {view === "confirmation" && selectedRequest && (
-        <div className="space-y-6">
-          <div className="space-y-3">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-2xl font-bold">
-              <BiCheck />
-            </div>
-
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-              Commitment confirmed
-            </h1>
-
-            <p className="text-xs text-gray-500 leading-relaxed">
-              {successMessage}
-            </p>
+        <div className="mx-auto max-w-2xl rounded-2xl border border-gray-200 bg-white px-5 py-10 text-center sm:px-10">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 text-green-700">
+            <BiCheckCircle className="text-5xl" />
           </div>
 
-          <div className="border border-emerald-800/30 rounded-2xl overflow-hidden shadow-xs">
-            <div className="bg-[#0f4022] text-white p-4">
-              <span className="text-[9px] text-emerald-200 font-bold uppercase block">
-                SUPPLY COMMITMENT RECORDED
+          <h2 className="mt-6 text-2xl font-bold text-gray-900">
+            Commitment submitted!
+          </h2>
+
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+            Your supply commitment has been submitted successfully. The request
+            status has been updated.
+          </p>
+
+          <div className="mt-7 rounded-xl bg-gray-50 p-5 text-left">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-gray-500">Reference</span>
+
+              <span className="font-semibold text-gray-900">
+                {selectedRequest.reference || `REQ-${selectedRequest.id}`}
               </span>
-              <p className="text-base font-black font-mono">
-                {getReference(selectedRequest)}
-              </p>
             </div>
 
-            <div className="p-5 space-y-4 bg-white text-xs">
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm text-gray-500">Commodity</span>
+
+              <span className="font-semibold text-gray-900">
+                {selectedRequest.commodity}
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm text-gray-500">
+                Committed quantity
+              </span>
+
+              <span className="font-semibold text-gray-900">
+                {formatNumber(selectedRequest.committed_quantity)}{" "}
+                {selectedRequest.quantity_unit}
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm text-gray-500">Status</span>
+
+              <StatusBadge status="committed" />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={goBackToList}
+            className="mt-7 inline-flex items-center justify-center gap-2 rounded-xl bg-green-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-green-800"
+          >
+            Back to supply requests
+            <BiRightArrowAlt className="text-xl" />
+          </button>
+        </div>
+      )}
+
+      {/* DELIVERED DETAILS VIEW */}
+      {view === "delivered-details" && deliveryDetails && (
+        <div className="space-y-5">
+          <button
+            type="button"
+            onClick={goBackToList}
+            className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-green-700"
+          >
+            <BiLeftArrowAlt className="text-xl" />
+            Back to requests
+          </button>
+
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-7">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <span className="bg-emerald-100 text-emerald-900 text-[10px] font-extrabold px-2.5 py-1 rounded-md">
-                  • SUPPLY COMMITTED
-                </span>
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Delivery record
+                </p>
+
+                <h2 className="mt-1 text-2xl font-bold text-gray-900">
+                  {deliveryDetails.commodity || selectedRequest?.commodity}
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Reference:{" "}
+                  {deliveryDetails.reference ||
+                    selectedRequest?.reference ||
+                    "Not specified"}
+                </p>
               </div>
 
-              <div className="flex justify-between gap-3">
-                <span className="text-gray-400">Commodity</span>
-                <span className="font-extrabold text-gray-900 capitalize">
-                  {selectedRequest.commodity}
-                </span>
-              </div>
+              <StatusBadge status={deliveryDetails.status} />
+            </div>
 
-              <div className="flex justify-between gap-3">
-                <span className="text-gray-400">Grade</span>
-                <span className="font-extrabold text-gray-900 text-right">
-                  {selectedRequest.grade || selectedRequest.spec || "Not specified"}
-                </span>
-              </div>
+            <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailCard
+                label="Commodity"
+                value={deliveryDetails.commodity || "Not specified"}
+              />
 
-              <div className="flex justify-between gap-3">
-                <span className="text-gray-400">Committed quantity</span>
-                <span className="font-black text-emerald-800 text-sm">
-                  {formatNumber(selectedRequest.committed_quantity ?? commitmentQty)} {quantityUnit}
-                </span>
-              </div>
+              <DetailCard
+                label="Grade"
+                value={deliveryDetails.grade || "Not specified"}
+              />
 
-              <div className="flex justify-between gap-3">
-                <span className="text-gray-400">Required delivery date</span>
-                <span className="font-extrabold text-gray-900 text-right">
-                  {formatDate(selectedRequest.required_delivery_date)}
-                </span>
-              </div>
+              <DetailCard
+                label="Committed quantity"
+                value={`${formatNumber(
+                  deliveryDetails.committed_quantity
+                )} ${deliveryDetails.quantity_unit || "MT"}`}
+              />
 
-              <div className="flex justify-between gap-3">
-                <span className="text-gray-400">Aggregation point</span>
-                <span className="font-extrabold text-gray-900 text-right">
-                  {getAggregationPoint(selectedRequest.aggregation_point)}
-                </span>
+              <DetailCard
+                label="Received quantity"
+                value={`${formatNumber(
+                  deliveryDetails.received_quantity
+                )} ${deliveryDetails.quantity_unit || "MT"}`}
+              />
+
+              <DetailCard
+                label="Verified quantity"
+                value={`${formatNumber(
+                  deliveryDetails.verified_quantity
+                )} ${deliveryDetails.quantity_unit || "MT"}`}
+              />
+
+              <DetailCard
+                label="Required delivery date"
+                value={formatDate(deliveryDetails.required_delivery_date)}
+              />
+            </div>
+
+            <div className="mt-5 rounded-xl bg-gray-50 p-4">
+              <div className="flex items-start gap-3">
+                <BiMapPin className="mt-0.5 text-xl text-green-700" />
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                    Aggregation point
+                  </p>
+
+                  <p className="mt-1 text-sm font-semibold text-gray-900">
+                    {deliveryDetails.aggregation_point || "Not specified"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {deliveryDetails.batch_reference && (
+              <div className="mt-4 rounded-xl border border-gray-200 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                  Batch reference
+                </p>
+
+                <p className="mt-1 font-semibold text-gray-900">
+                  {deliveryDetails.batch_reference}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4">
+              <BiCheckCircle className="mt-0.5 shrink-0 text-xl text-green-700" />
+
+              <div>
+                <p className="text-sm font-bold text-green-800">
+                  Delivery information retrieved
+                </p>
+
+                <p className="mt-1 text-sm text-green-700">
+                  These figures reflect the delivery information currently
+                  recorded for this supply request.
+                </p>
               </div>
             </div>
           </div>
-
-          <div className="bg-[#fffdf0] border border-amber-300/80 rounded-2xl p-4 space-y-1 text-xs">
-            <h4 className="font-bold text-amber-900 flex items-center gap-1.5">
-              <BiTimeFive />
-              Awaiting physical delivery and verification
-            </h4>
-            <p className="text-[11px] text-amber-900/80 leading-relaxed">
-              Your commitment has been recorded. Your supply must still be
-              received and verified at the aggregation point.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <button
-              onClick={backToList}
-              className="bg-[#0f4022] hover:bg-emerald-800 text-white font-bold px-5 py-2.5 rounded-xl text-xs"
-            >
-              View all requests
-            </button>
-          </div>
         </div>
       )}
+    </div>
+  );
+}
 
-      {/* ==========================================
-          VIEW 5: DELIVERY DETAILS
-         ========================================== */}
-      {view === "delivered-details" && selectedRequest && (
-        <div className="space-y-6">
-          <button
-            onClick={backToList}
-            className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 font-semibold"
-          >
-            <BiLeftArrowAlt className="w-4 h-4" />
-            Back to requests
-          </button>
+/**
+ * Commitment agreement checkbox state.
+ *
+ * This hook is declared inside a small child component in the final
+ * implementation below, so the page component remains hook-safe.
+ */
+function SummaryCard({
+  label,
+  value,
+  icon,
+  description,
+  highlight = false,
+}: {
+  label: string;
+  value: number;
+  icon: React.ReactNode;
+  description: string;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border p-5 ${
+        highlight
+          ? "border-green-200 bg-green-50"
+          : "border-gray-200 bg-white"
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-gray-500">{label}</p>
 
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-              Delivery details
-            </h1>
-            <p className="text-xs font-mono font-bold text-gray-400">
-              {getReference(selectedRequest)}
-            </p>
-          </div>
-
-          {deliveryDetails && (
-            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-emerald-50 p-4 border-b border-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-2">
-                <BiCheckCircle className="w-5 h-5 text-emerald-700" />
-                <span>
-                  {deliveryDetails.status || "Delivery information retrieved"}
-                </span>
-              </div>
-
-              <div className="p-6 space-y-4 text-xs">
-                {[
-                  ["Commodity", deliveryDetails.commodity],
-                  ["Grade", deliveryDetails.grade],
-                  [
-                    "Committed quantity",
-                    deliveryDetails.committed_quantity,
-                  ],
-                  [
-                    "Received quantity",
-                    deliveryDetails.received_quantity,
-                  ],
-                  [
-                    "Verified quantity",
-                    deliveryDetails.verified_quantity,
-                  ],
-                  [
-                    "Quantity unit",
-                    deliveryDetails.quantity_unit,
-                  ],
-                  [
-                    "Required delivery date",
-                    deliveryDetails.required_delivery_date
-                      ? formatDate(deliveryDetails.required_delivery_date)
-                      : undefined,
-                  ],
-                  [
-                    "Aggregation point",
-                    getAggregationPoint(deliveryDetails.aggregation_point),
-                  ],
-                ]
-                  .filter(([, value]) => value !== undefined && value !== null && value !== "")
-                  .map(([label, value]) => (
-                    <div
-                      key={String(label)}
-                      className="flex justify-between gap-4 border-b border-gray-100 pb-3"
-                    >
-                      <span className="text-gray-400">{label}</span>
-                      <span className="font-extrabold text-gray-900 text-right">
-                        {String(value)}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
-
-          <button
-            onClick={backToList}
-            className="bg-[#0f4022] hover:bg-emerald-800 text-white font-bold px-5 py-3 rounded-xl text-xs"
-          >
-            Back to requests
-          </button>
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${
+            highlight
+              ? "bg-green-100 text-green-700"
+              : "bg-gray-100 text-gray-600"
+          }`}
+        >
+          {icon}
         </div>
-      )}
+      </div>
+
+      <p className="mt-3 text-3xl font-bold text-gray-900">{value}</p>
+
+      <p className="mt-1 text-xs text-gray-500">{description}</p>
+    </div>
+  );
+}
+
+function FilterButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+        active
+          ? "bg-green-700 text-white"
+          : "border border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function StatusBadge({ status }: { status?: string }) {
+  const value = getStatus(status);
+
+  const styles: Record<string, string> = {
+    proposed: "bg-amber-50 text-amber-700 border-amber-200",
+    pending: "bg-amber-50 text-amber-700 border-amber-200",
+    awaiting_response: "bg-amber-50 text-amber-700 border-amber-200",
+    committed: "bg-blue-50 text-blue-700 border-blue-200",
+    accepted: "bg-blue-50 text-blue-700 border-blue-200",
+    declined: "bg-red-50 text-red-700 border-red-200",
+    delivered: "bg-green-50 text-green-700 border-green-200",
+    verified: "bg-green-50 text-green-700 border-green-200",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+        styles[value] || "border-gray-200 bg-gray-50 text-gray-600"
+      }`}
+    >
+      {getStatusLabel(status)}
+    </span>
+  );
+}
+
+function InfoItem({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      <span className="mt-0.5 text-lg text-green-700">{icon}</span>
+
+      <div>
+        <p className="text-xs text-gray-400">{label}</p>
+        <p className="mt-0.5 text-sm font-semibold text-gray-800">
+          {value}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function DetailCard({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+      <p className="text-xs font-medium text-gray-400">{label}</p>
+
+      <p className="mt-2 break-words text-sm font-bold text-gray-900">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function DeclinePanel({
+  reason,
+  setReason,
+  onDecline,
+  loading,
+}: {
+  reason: string;
+  setReason: (value: string) => void;
+  onDecline: () => void;
+  loading: boolean;
+}) {
+  const [show, setShow] = useState(false);
+
+  if (!show) {
+    return (
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setShow(true)}
+          className="text-sm font-semibold text-red-600 hover:text-red-700"
+        >
+          I cannot fulfil this request
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
+      <h3 className="font-bold text-red-800">
+        Decline this supply request
+      </h3>
+
+      <p className="mt-1 text-sm text-red-700">
+        You may provide a reason to help the buyer understand your decision.
+      </p>
+
+      <textarea
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        rows={3}
+        maxLength={1000}
+        placeholder="Enter your reason (optional)"
+        className="mt-3 w-full rounded-xl border border-red-200 bg-white p-3 text-sm text-gray-800 outline-none focus:border-red-400"
+      />
+
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setShow(false)}
+          className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700"
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          onClick={onDecline}
+          disabled={loading}
+          className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+        >
+          {loading ? "Declining..." : "Confirm decline"}
+        </button>
+      </div>
     </div>
   );
 }
