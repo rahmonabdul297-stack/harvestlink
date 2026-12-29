@@ -8,7 +8,7 @@ import { BiCheck, BiLeftArrowAlt } from "react-icons/bi";
 import { FaRegEye } from "react-icons/fa";
 import { LuEyeClosed } from "react-icons/lu";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 export default function SignInPage() {
   const [showPassword, setShowPassword] = useState(false);

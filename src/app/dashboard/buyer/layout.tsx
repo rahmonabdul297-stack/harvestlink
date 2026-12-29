@@ -21,7 +21,7 @@ import {
   BiUser,
 } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 interface Buyer {
   id: number;

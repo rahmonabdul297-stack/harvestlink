@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { BiRightArrowAlt, BiRefresh, BiErrorCircle } from "react-icons/bi";
 
-const API_URL = "https://harvestlink-api-uqzw.onrender.com/api";
+const API_URL = process.env.API_URL;
 
 interface Farmer {
   id?: number;
