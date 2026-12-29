@@ -133,7 +133,9 @@ function formatNumber(value?: number | null) {
 }
 
 function getStatus(status?: string) {
-  return String(status ?? "").toLowerCase().replaceAll(" ", "_");
+  return String(status ?? "")
+    .toLowerCase()
+    .replaceAll(" ", "_");
 }
 
 function isDelivered(status?: string) {
@@ -142,7 +144,7 @@ function isDelivered(status?: string) {
 
 function needsResponse(status?: string) {
   return ["proposed", "pending", "awaiting_response"].includes(
-    getStatus(status)
+    getStatus(status),
   );
 }
 
@@ -162,7 +164,9 @@ function getStatusLabel(status?: string) {
 
   return (
     labels[value] ??
-    value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) ??
+    value
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase()) ??
     "Unknown"
   );
 }
@@ -172,9 +176,10 @@ function getAggregationPoint(value?: AggregationPoint | string | null) {
 
   if (typeof value === "string") return value;
 
-  return [value.name, value.location, value.state]
-    .filter(Boolean)
-    .join(", ") || "Not specified";
+  return (
+    [value.name, value.location, value.state].filter(Boolean).join(", ") ||
+    "Not specified"
+  );
 }
 
 function getErrorMessage(error: unknown) {
@@ -191,14 +196,16 @@ export default function FarmerSupplyRequestsPage() {
   const [requestCounts, setRequestCounts] =
     useState<RequestCounts>(EMPTY_COUNTS);
 
-  const [selectedRequest, setSelectedRequest] =
-    useState<RequestDetails | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<RequestDetails | null>(
+    null,
+  );
 
   const [deliveryDetails, setDeliveryDetails] =
     useState<DeliveryDetails | null>(null);
 
   const [committedQuantity, setCommittedQuantity] = useState("");
   const [declineReason, setDeclineReason] = useState("");
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -281,7 +288,7 @@ export default function FarmerSupplyRequestsPage() {
 
       return result;
     },
-    []
+    [],
   );
 
   /**
@@ -314,11 +321,11 @@ export default function FarmerSupplyRequestsPage() {
         all: Number(payload?.counts?.all ?? records.length),
         needs_response: Number(
           payload?.counts?.needs_response ??
-            records.filter((item) => needsResponse(item.status)).length
+            records.filter((item) => needsResponse(item.status)).length,
         ),
         delivered: Number(
           payload?.counts?.delivered ??
-            records.filter((item) => isDelivered(item.status)).length
+            records.filter((item) => isDelivered(item.status)).length,
         ),
       });
     } catch (err) {
@@ -361,10 +368,7 @@ export default function FarmerSupplyRequestsPage() {
         }
 
         setFarmerName(
-          user.full_name ||
-            user.name ||
-            user.business_name ||
-            "Farmer"
+          user.full_name || user.name || user.business_name || "Farmer",
         );
 
         localStorage.setItem("harvestlink_user", JSON.stringify(user));
@@ -407,6 +411,7 @@ export default function FarmerSupplyRequestsPage() {
   const openRequest = async (request: SupplyRequest) => {
     setError("");
     setSuccessMessage("");
+    setAgreementAccepted(false);
     setActionLoading(true);
 
     try {
@@ -423,8 +428,8 @@ export default function FarmerSupplyRequestsPage() {
         String(
           details.committed_quantity > 0
             ? details.committed_quantity
-            : details.proposed_quantity ?? ""
-        )
+            : (details.proposed_quantity ?? ""),
+        ),
       );
 
       if (isDelivered(details.status)) {
@@ -445,18 +450,15 @@ export default function FarmerSupplyRequestsPage() {
    */
   const openDeliveryDetails = async (
     requestId: number,
-    details?: RequestDetails
+    details?: RequestDetails,
   ) => {
     setError("");
     setActionLoading(true);
 
     try {
-      const result = await apiRequest(
-        `/farmer/requests/${requestId}/delivery`
-      );
+      const result = await apiRequest(`/farmer/requests/${requestId}/delivery`);
 
-      const payload: DeliveryDetails =
-        result?.data?.data ?? result?.data;
+      const payload: DeliveryDetails = result?.data?.data ?? result?.data;
 
       if (!payload) {
         throw new Error("Unable to retrieve delivery information.");
@@ -493,9 +495,7 @@ export default function FarmerSupplyRequestsPage() {
       return;
     }
 
-    if (
-      quantity > Number(selectedRequest.buyer_required_quantity || 0)
-    ) {
+    if (quantity > Number(selectedRequest.buyer_required_quantity || 0)) {
       setError("Your commitment cannot exceed the buyer's required quantity.");
       return;
     }
@@ -505,16 +505,13 @@ export default function FarmerSupplyRequestsPage() {
     setActionLoading(true);
 
     try {
-      await apiRequest(
-        `/farmer/requests/${selectedRequest.id}/accept`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            committed_quantity: quantity,
-            agreement_accepted: true,
-          }),
-        }
-      );
+      await apiRequest(`/farmer/requests/${selectedRequest.id}/accept`, {
+        method: "POST",
+        body: JSON.stringify({
+          committed_quantity: quantity,
+          agreement_accepted: true,
+        }),
+      });
 
       setSelectedRequest((previous) =>
         previous
@@ -523,7 +520,7 @@ export default function FarmerSupplyRequestsPage() {
               committed_quantity: quantity,
               status: "committed",
             }
-          : null
+          : null,
       );
 
       setSuccessMessage("Your supply commitment has been submitted.");
@@ -548,15 +545,12 @@ export default function FarmerSupplyRequestsPage() {
     setActionLoading(true);
 
     try {
-      await apiRequest(
-        `/farmer/requests/${selectedRequest.id}/decline`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            reason: declineReason.trim() || null,
-          }),
-        }
-      );
+      await apiRequest(`/farmer/requests/${selectedRequest.id}/decline`, {
+        method: "POST",
+        body: JSON.stringify({
+          reason: declineReason.trim() || null,
+        }),
+      });
 
       setSuccessMessage("You have declined this supply request.");
 
@@ -579,16 +573,16 @@ export default function FarmerSupplyRequestsPage() {
     setDeliveryDetails(null);
     setCommittedQuantity("");
     setDeclineReason("");
+    setAgreementAccepted(false);
     setView("list");
   };
 
   const selectedStatus = getStatus(selectedRequest?.status);
 
-  const canRespond =
-    !!selectedRequest && needsResponse(selectedRequest.status);
+  const canRespond = !!selectedRequest && needsResponse(selectedRequest.status);
 
   const aggregationPoint = getAggregationPoint(
-    selectedRequest?.aggregation_point
+    selectedRequest?.aggregation_point,
   );
 
   if (loading) {
@@ -607,16 +601,15 @@ export default function FarmerSupplyRequestsPage() {
       {/* Page heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm text-gray-500">
-            Welcome back, {farmerName}
-          </p>
+          <p className="text-sm text-gray-500">Welcome back, {farmerName}</p>
 
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">
             Supply Requests
           </h1>
 
           <p className="mt-1 text-sm text-gray-500">
-            Manage buyer requests, confirm your supply commitments and track deliveries.
+            Manage buyer requests, confirm your supply commitments and track
+            deliveries.
           </p>
         </div>
 
@@ -687,9 +680,7 @@ export default function FarmerSupplyRequestsPage() {
           {/* Request filters */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                Your requests
-              </h2>
+              <h2 className="text-lg font-bold text-gray-900">Your requests</h2>
               <p className="mt-1 text-sm text-gray-500">
                 Select a request to view its details.
               </p>
@@ -731,8 +722,8 @@ export default function FarmerSupplyRequestsPage() {
                 {activeTab === "NEEDS_RESPONSE"
                   ? "You currently have no supply requests waiting for your response."
                   : activeTab === "DELIVERED"
-                  ? "You have no delivered or verified requests yet."
-                  : "There are currently no supply requests assigned to your account."}
+                    ? "You have no delivered or verified requests yet."
+                    : "There are currently no supply requests assigned to your account."}
               </p>
 
               {activeTab !== "ALL" && (
@@ -767,7 +758,8 @@ export default function FarmerSupplyRequestsPage() {
                       </p>
 
                       <p className="mt-2 text-sm text-gray-600">
-                        Grade: {request.spec || request.grade || "Not specified"}
+                        Grade:{" "}
+                        {request.spec || request.grade || "Not specified"}
                       </p>
 
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -775,7 +767,7 @@ export default function FarmerSupplyRequestsPage() {
                           icon={<BiPackage />}
                           label="Buyer required quantity"
                           value={`${formatNumber(
-                            request.requested_quantity
+                            request.requested_quantity,
                           )} ${request.quantity_unit || "MT"}`}
                         />
 
@@ -783,7 +775,7 @@ export default function FarmerSupplyRequestsPage() {
                           icon={<BiCheckCircle />}
                           label="Committed quantity"
                           value={`${formatNumber(
-                            request.committed_quantity
+                            request.committed_quantity,
                           )} ${request.quantity_unit || "MT"}`}
                         />
 
@@ -792,7 +784,7 @@ export default function FarmerSupplyRequestsPage() {
                           label="Required by"
                           value={formatDate(
                             request.required_by ||
-                              request.required_delivery_date
+                              request.required_delivery_date,
                           )}
                         />
                       </div>
@@ -800,7 +792,8 @@ export default function FarmerSupplyRequestsPage() {
                       <div className="mt-3 flex items-start gap-2 text-sm text-gray-500">
                         <BiMapPin className="mt-0.5 shrink-0 text-lg" />
                         <span>
-                          {request.aggregation_point || "Aggregation point not specified"}
+                          {request.aggregation_point ||
+                            "Aggregation point not specified"}
                         </span>
                       </div>
                     </div>
@@ -848,7 +841,8 @@ export default function FarmerSupplyRequestsPage() {
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                  Reference: {selectedRequest.reference || `REQ-${selectedRequest.id}`}
+                  Reference:{" "}
+                  {selectedRequest.reference || `REQ-${selectedRequest.id}`}
                 </p>
               </div>
 
@@ -856,10 +850,7 @@ export default function FarmerSupplyRequestsPage() {
             </div>
 
             <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <DetailCard
-                label="Commodity"
-                value={selectedRequest.commodity}
-              />
+              <DetailCard label="Commodity" value={selectedRequest.commodity} />
 
               <DetailCard
                 label="Grade / Specification"
@@ -869,21 +860,21 @@ export default function FarmerSupplyRequestsPage() {
               <DetailCard
                 label="Buyer required quantity"
                 value={`${formatNumber(
-                  selectedRequest.buyer_required_quantity
+                  selectedRequest.buyer_required_quantity,
                 )} ${selectedRequest.quantity_unit}`}
               />
 
               <DetailCard
                 label="Proposed quantity"
                 value={`${formatNumber(
-                  selectedRequest.proposed_quantity
+                  selectedRequest.proposed_quantity,
                 )} ${selectedRequest.quantity_unit}`}
               />
 
               <DetailCard
                 label="Committed quantity"
                 value={`${formatNumber(
-                  selectedRequest.committed_quantity
+                  selectedRequest.committed_quantity,
                 )} ${selectedRequest.quantity_unit}`}
               />
 
@@ -926,9 +917,7 @@ export default function FarmerSupplyRequestsPage() {
 
             {selectedRequest.buyer_requirements && (
               <div className="mt-5 rounded-xl border border-gray-200 p-4">
-                <h3 className="font-bold text-gray-900">
-                  Buyer requirements
-                </h3>
+                <h3 className="font-bold text-gray-900">Buyer requirements</h3>
 
                 <div className="mt-3 space-y-2 text-sm text-gray-600">
                   <p>
@@ -953,7 +942,7 @@ export default function FarmerSupplyRequestsPage() {
                     <span className="font-semibold text-gray-900">
                       {formatNumber(
                         selectedRequest.buyer_requirements.total_required ??
-                          selectedRequest.buyer_required_quantity
+                          selectedRequest.buyer_required_quantity,
                       )}{" "}
                       {selectedRequest.quantity_unit}
                     </span>
@@ -963,8 +952,9 @@ export default function FarmerSupplyRequestsPage() {
                     Delivery date:{" "}
                     <span className="font-semibold text-gray-900">
                       {formatDate(
-                        selectedRequest.buyer_requirements.required_delivery_date ||
-                          selectedRequest.required_delivery_date
+                        selectedRequest.buyer_requirements
+                          .required_delivery_date ||
+                          selectedRequest.required_delivery_date,
                       )}
                     </span>
                   </p>
@@ -1057,9 +1047,7 @@ export default function FarmerSupplyRequestsPage() {
 
             <div className="mt-7 rounded-xl bg-gray-50 p-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-gray-500">
-                  Commodity
-                </span>
+                <span className="text-sm text-gray-500">Commodity</span>
 
                 <span className="font-semibold text-gray-900">
                   {selectedRequest.commodity}
@@ -1072,9 +1060,7 @@ export default function FarmerSupplyRequestsPage() {
                 </span>
 
                 <span className="font-semibold text-gray-900">
-                  {formatNumber(
-                    selectedRequest.buyer_required_quantity
-                  )}{" "}
+                  {formatNumber(selectedRequest.buyer_required_quantity)}{" "}
                   {selectedRequest.quantity_unit}
                 </span>
               </div>
@@ -1105,16 +1091,14 @@ export default function FarmerSupplyRequestsPage() {
                 max={selectedRequest.buyer_required_quantity}
                 step="0.01"
                 value={committedQuantity}
-                onChange={(event) =>
-                  setCommittedQuantity(event.target.value)
-                }
+                onChange={(event) => setCommittedQuantity(event.target.value)}
                 placeholder="Enter quantity"
                 className="w-full rounded-xl border border-gray-300 px-4 py-3 text-lg font-semibold text-gray-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
               />
 
               <p className="mt-2 text-xs text-gray-500">
-                Your commitment must be greater than zero and cannot exceed
-                the buyer's required quantity.
+                Your commitment must be greater than zero and cannot exceed the
+                buyer's required quantity.
               </p>
             </div>
 
@@ -1126,7 +1110,7 @@ export default function FarmerSupplyRequestsPage() {
               <p className="mt-1 text-2xl font-bold text-green-800">
                 {formatMoney(
                   Number(committedQuantity || 0) *
-                    Number(selectedRequest.guide_price || 0)
+                    Number(selectedRequest.guide_price || 0),
                 )}
               </p>
 
@@ -1166,7 +1150,9 @@ export default function FarmerSupplyRequestsPage() {
               }
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {actionLoading ? "Submitting commitment..." : "Confirm commitment"}
+              {actionLoading
+                ? "Submitting commitment..."
+                : "Confirm commitment"}
               <BiRightArrowAlt className="text-xl" />
             </button>
           </div>
@@ -1207,9 +1193,7 @@ export default function FarmerSupplyRequestsPage() {
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-sm text-gray-500">
-                Committed quantity
-              </span>
+              <span className="text-sm text-gray-500">Committed quantity</span>
 
               <span className="font-semibold text-gray-900">
                 {formatNumber(selectedRequest.committed_quantity)}{" "}
@@ -1283,21 +1267,21 @@ export default function FarmerSupplyRequestsPage() {
               <DetailCard
                 label="Committed quantity"
                 value={`${formatNumber(
-                  deliveryDetails.committed_quantity
+                  deliveryDetails.committed_quantity,
                 )} ${deliveryDetails.quantity_unit || "MT"}`}
               />
 
               <DetailCard
                 label="Received quantity"
                 value={`${formatNumber(
-                  deliveryDetails.received_quantity
+                  deliveryDetails.received_quantity,
                 )} ${deliveryDetails.quantity_unit || "MT"}`}
               />
 
               <DetailCard
                 label="Verified quantity"
                 value={`${formatNumber(
-                  deliveryDetails.verified_quantity
+                  deliveryDetails.verified_quantity,
                 )} ${deliveryDetails.quantity_unit || "MT"}`}
               />
 
@@ -1378,9 +1362,7 @@ function SummaryCard({
   return (
     <div
       className={`rounded-2xl border p-5 ${
-        highlight
-          ? "border-green-200 bg-green-50"
-          : "border-gray-200 bg-white"
+        highlight ? "border-green-200 bg-green-50" : "border-gray-200 bg-white"
       }`}
     >
       <div className="flex items-center justify-between">
@@ -1468,21 +1450,13 @@ function InfoItem({
 
       <div>
         <p className="text-xs text-gray-400">{label}</p>
-        <p className="mt-0.5 text-sm font-semibold text-gray-800">
-          {value}
-        </p>
+        <p className="mt-0.5 text-sm font-semibold text-gray-800">{value}</p>
       </div>
     </div>
   );
 }
 
-function DetailCard({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function DetailCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
       <p className="text-xs font-medium text-gray-400">{label}</p>
@@ -1523,9 +1497,7 @@ function DeclinePanel({
 
   return (
     <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
-      <h3 className="font-bold text-red-800">
-        Decline this supply request
-      </h3>
+      <h3 className="font-bold text-red-800">Decline this supply request</h3>
 
       <p className="mt-1 text-sm text-red-700">
         You may provide a reason to help the buyer understand your decision.

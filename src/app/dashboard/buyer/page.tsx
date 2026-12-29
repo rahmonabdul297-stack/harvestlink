@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -136,7 +135,7 @@ export default function BuyerDashboardPage() {
 
         if (!meResponse.ok || !meResult.success || !meResult.data?.user) {
           throw new Error(
-            meResult.message || "Unable to retrieve your account information."
+            meResult.message || "Unable to retrieve your account information.",
           );
         }
 
@@ -148,14 +147,11 @@ export default function BuyerDashboardPage() {
         }
 
         // 2. Load buyer dashboard statistics and orders.
-        const dashboardResponse = await fetch(
-          `${API_URL}/buyer/dashboard`,
-          {
-            method: "GET",
-            headers,
-            cache: "no-store",
-          }
-        );
+        const dashboardResponse = await fetch(`${API_URL}/buyer/dashboard`, {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        });
 
         const dashboardResult: DashboardResponse =
           await dashboardResponse.json();
@@ -169,22 +165,18 @@ export default function BuyerDashboardPage() {
 
         if (!dashboardResponse.ok || !dashboardResult.success) {
           throw new Error(
-            dashboardResult.message || "Unable to load dashboard statistics."
+            dashboardResult.message || "Unable to load dashboard statistics.",
           );
         }
 
         // 3. Load actual sourcing demands.
-        const demandsResponse = await fetch(
-          `${API_URL}/buyer/demands`,
-          {
-            method: "GET",
-            headers,
-            cache: "no-store",
-          }
-        );
+        const demandsResponse = await fetch(`${API_URL}/buyer/demands`, {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        });
 
-        const demandsResult: DemandsResponse =
-          await demandsResponse.json();
+        const demandsResult: DemandsResponse = await demandsResponse.json();
 
         if (demandsResponse.status === 401) {
           localStorage.removeItem("harvestlink_token");
@@ -195,7 +187,8 @@ export default function BuyerDashboardPage() {
 
         if (!demandsResponse.ok || !demandsResult.success) {
           throw new Error(
-            demandsResult.message || "Unable to retrieve your sourcing demands."
+            demandsResult.message ||
+              "Unable to retrieve your sourcing demands.",
           );
         }
 
@@ -207,13 +200,13 @@ export default function BuyerDashboardPage() {
 
           setStats({
             total_orders: Number(
-              dashboardResult.data?.stats?.total_orders ?? 0
+              dashboardResult.data?.stats?.total_orders ?? 0,
             ),
             active_orders: Number(
-              dashboardResult.data?.stats?.active_orders ?? 0
+              dashboardResult.data?.stats?.active_orders ?? 0,
             ),
             completed_orders: Number(
-              dashboardResult.data?.stats?.completed_orders ?? 0
+              dashboardResult.data?.stats?.completed_orders ?? 0,
             ),
           });
 
@@ -224,7 +217,7 @@ export default function BuyerDashboardPage() {
 
           localStorage.setItem(
             "harvestlink_user",
-            JSON.stringify(dashboardBuyer)
+            JSON.stringify(dashboardBuyer),
           );
         }
       } catch (err) {
@@ -234,7 +227,7 @@ export default function BuyerDashboardPage() {
           setError(
             err instanceof Error
               ? err.message
-              : "Something went wrong while loading your dashboard."
+              : "Something went wrong while loading your dashboard.",
           );
         }
       } finally {
@@ -304,10 +297,7 @@ export default function BuyerDashboardPage() {
   };
 
   const buyerName =
-    buyer?.company_name ||
-    buyer?.full_name ||
-    buyer?.name ||
-    "Buyer";
+    buyer?.company_name || buyer?.full_name || buyer?.name || "Buyer";
 
   // Loading state
   if (loading) {
@@ -346,7 +336,6 @@ export default function BuyerDashboardPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 font-sans text-gray-900">
-
       {/* Welcome header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -359,9 +348,7 @@ export default function BuyerDashboardPage() {
           </p>
 
           {buyer?.email && (
-            <p className="text-[11px] text-gray-400 mt-1">
-              {buyer.email}
-            </p>
+            <p className="text-[11px] text-gray-400 mt-1">{buyer.email}</p>
           )}
         </div>
 
@@ -376,25 +363,18 @@ export default function BuyerDashboardPage() {
 
       {/* Dashboard statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
         <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-2">
-          <p className="text-[11px] font-bold text-gray-500">
-            Total orders
-          </p>
+          <p className="text-[11px] font-bold text-gray-500">Total orders</p>
 
           <p className="text-3xl font-black text-gray-900">
             {stats.total_orders}
           </p>
 
-          <p className="text-[10px] text-gray-400">
-            All your recorded orders
-          </p>
+          <p className="text-[10px] text-gray-400">All your recorded orders</p>
         </div>
 
         <div className="bg-white border border-gray-200/80 rounded-2xl p-5 shadow-xs space-y-2">
-          <p className="text-[11px] font-bold text-gray-500">
-            Active orders
-          </p>
+          <p className="text-[11px] font-bold text-gray-500">Active orders</p>
 
           <p className="text-3xl font-black text-emerald-700">
             {stats.active_orders}
@@ -422,7 +402,6 @@ export default function BuyerDashboardPage() {
 
       {/* Sourcing demands */}
       <div className="bg-white border border-gray-200/80 rounded-2xl shadow-xs overflow-hidden">
-
         <div className="p-5 flex items-center justify-between border-b border-gray-100">
           <div>
             <h3 className="font-extrabold text-sm text-gray-900">
@@ -466,7 +445,6 @@ export default function BuyerDashboardPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[750px]">
-
               <thead>
                 <tr className="border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-wider bg-gray-50/50">
                   <th className="py-3 px-5">Demand reference</th>
@@ -533,7 +511,6 @@ export default function BuyerDashboardPage() {
                   </tr>
                 ))}
               </tbody>
-
             </table>
           </div>
         )}
@@ -558,7 +535,6 @@ export default function BuyerDashboardPage() {
           </Link>
         </div>
       )}
-
     </div>
   );
 }

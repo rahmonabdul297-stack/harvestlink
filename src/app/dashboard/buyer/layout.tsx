@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -84,9 +83,7 @@ export default function BuyerDashboardLayout({
         }
 
         if (!response.ok || !result.success || !result.data?.user) {
-          throw new Error(
-            result.message || "Unable to retrieve your account."
-          );
+          throw new Error(result.message || "Unable to retrieve your account.");
         }
 
         const authenticatedBuyer = result.data.user;
@@ -101,7 +98,7 @@ export default function BuyerDashboardLayout({
 
           localStorage.setItem(
             "harvestlink_user",
-            JSON.stringify(authenticatedBuyer)
+            JSON.stringify(authenticatedBuyer),
           );
         }
       } catch (err) {
@@ -109,9 +106,7 @@ export default function BuyerDashboardLayout({
 
         if (!cancelled) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load your account."
+            err instanceof Error ? err.message : "Unable to load your account.",
           );
         }
       } finally {
@@ -169,32 +164,22 @@ export default function BuyerDashboardLayout({
   ];
 
   const buyerName =
-    buyer?.company_name ||
-    buyer?.full_name ||
-    buyer?.name ||
-    "Buyer";
+    buyer?.company_name || buyer?.full_name || buyer?.name || "Buyer";
 
   const buyerInitial = buyerName.charAt(0).toUpperCase();
 
   const SidebarContent = () => (
     <div className="h-full flex flex-col justify-between bg-[#0f4022] text-white p-5 select-none">
-
       {/* TOP BRANDING */}
       <div className="space-y-6">
-
         <div className="px-1 pt-1">
           <Logo lightMode={false} />
         </div>
 
         {/* REAL BUYER PROFILE */}
         <div className="bg-[#185831] border border-emerald-600/40 rounded-xl p-3 flex items-center gap-3 shadow-inner">
-
           <div className="w-9 h-9 rounded-lg bg-[#c08223] text-white font-extrabold flex items-center justify-center text-sm shrink-0 shadow-sm">
-            {loading ? (
-              <BiUser className="w-5 h-5" />
-            ) : (
-              buyerInitial
-            )}
+            {loading ? <BiUser className="w-5 h-5" /> : buyerInitial}
           </div>
 
           <div className="min-w-0 flex-1">
@@ -203,17 +188,13 @@ export default function BuyerDashboardLayout({
             </h4>
 
             <p className="text-[10px] text-emerald-300/80 font-medium truncate">
-              {buyer?.role
-                ? buyer.role.replaceAll("_", " ")
-                : "Buyer account"}
+              {buyer?.role ? buyer.role.replaceAll("_", " ") : "Buyer account"}
             </p>
           </div>
-
         </div>
 
         {/* NAVIGATION */}
         <nav className="space-y-1 pt-2">
-
           {navItems.map((item) => {
             const Icon = item.icon;
 
@@ -251,13 +232,11 @@ export default function BuyerDashboardLayout({
               </Link>
             );
           })}
-
         </nav>
       </div>
 
       {/* BOTTOM ACTIONS */}
       <div className="pt-6 border-t border-emerald-800/60 space-y-2">
-
         <Link
           href="/onboarding"
           onClick={() => setMobileOpen(false)}
@@ -275,7 +254,6 @@ export default function BuyerDashboardLayout({
           <BiLogOut className="w-4 h-4" />
           <span>Sign out</span>
         </button>
-
       </div>
     </div>
   );
@@ -305,9 +283,7 @@ export default function BuyerDashboardLayout({
             Account verification failed
           </h2>
 
-          <p className="text-xs text-red-600 mt-2">
-            {error}
-          </p>
+          <p className="text-xs text-red-600 mt-2">{error}</p>
 
           <button
             onClick={() => window.location.reload()}
@@ -329,7 +305,6 @@ export default function BuyerDashboardLayout({
 
   return (
     <div className="min-h-screen bg-[#f8faf9] flex flex-col md:flex-row font-sans">
-
       {/* DESKTOP SIDEBAR */}
       <aside className="hidden md:block w-64 shrink-0 border-r border-emerald-900/20 h-screen sticky top-0">
         <SidebarContent />
@@ -337,7 +312,6 @@ export default function BuyerDashboardLayout({
 
       {/* MOBILE HEADER */}
       <div className="md:hidden sticky top-0 z-40 bg-[#0f4022] text-white px-4 py-3 border-b border-emerald-800/60 flex items-center justify-between shadow-sm">
-
         <Logo lightMode={false} />
 
         <button
@@ -356,7 +330,6 @@ export default function BuyerDashboardLayout({
       {/* MOBILE DRAWER */}
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex">
-
           <div className="w-72 h-full">
             <SidebarContent />
           </div>
@@ -367,15 +340,11 @@ export default function BuyerDashboardLayout({
             onClick={() => setMobileOpen(false)}
             aria-label="Close navigation menu"
           />
-
         </div>
       )}
 
       {/* MAIN WORKSPACE */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-        {children}
-      </main>
-
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }

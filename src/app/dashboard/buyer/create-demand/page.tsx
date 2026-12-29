@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -125,7 +124,7 @@ export default function CreateDemandWizardPage() {
   // Update form fields.
   const updateField = <K extends keyof FormData>(
     field: K,
-    value: FormData[K]
+    value: FormData[K],
   ) => {
     setFormData((previous) => ({
       ...previous,
@@ -188,7 +187,7 @@ export default function CreateDemandWizardPage() {
           setAuthError(
             error instanceof Error
               ? error.message
-              : "Unable to verify your account."
+              : "Unable to verify your account.",
           );
           setCheckingAuth(false);
         }
@@ -264,13 +263,13 @@ export default function CreateDemandWizardPage() {
 
       if (response.status === 403) {
         throw new Error(
-          result.message || "Your account is not authorised to create demands."
+          result.message || "Your account is not authorised to create demands.",
         );
       }
 
       if (!response.ok || result.success === false) {
         throw new Error(
-          getErrorMessage(result, "Unable to submit your demand.")
+          getErrorMessage(result, "Unable to submit your demand."),
         );
       }
 
@@ -280,7 +279,7 @@ export default function CreateDemandWizardPage() {
       setSubmitError(
         error instanceof Error
           ? error.message
-          : "Something went wrong while submitting your demand."
+          : "Something went wrong while submitting your demand.",
       );
     } finally {
       setSubmitting(false);
@@ -368,8 +367,8 @@ export default function CreateDemandWizardPage() {
                   current
                     ? "bg-[#14532d] text-white"
                     : completed
-                    ? "bg-emerald-100 text-emerald-900"
-                    : "text-gray-400"
+                      ? "bg-emerald-100 text-emerald-900"
+                      : "text-gray-400"
                 }`}
               >
                 <span className="w-4 h-4 rounded-full text-[10px] flex items-center justify-center bg-black/10">
@@ -443,9 +442,7 @@ export default function CreateDemandWizardPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold">
-              Required quantity
-            </label>
+            <label className="block text-xs font-bold">Required quantity</label>
 
             <div className="flex gap-2">
               <input
@@ -463,7 +460,7 @@ export default function CreateDemandWizardPage() {
                 onChange={(e) =>
                   updateField(
                     "quantityUnit",
-                    e.target.value as FormData["quantityUnit"]
+                    e.target.value as FormData["quantityUnit"],
                   )
                 }
                 className="px-3 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold"
@@ -545,9 +542,7 @@ export default function CreateDemandWizardPage() {
 
             <textarea
               value={formData.additionalSpec}
-              onChange={(e) =>
-                updateField("additionalSpec", e.target.value)
-              }
+              onChange={(e) => updateField("additionalSpec", e.target.value)}
               placeholder="e.g. Moisture content below 8%, foreign matter below 0.5%"
               rows={4}
               maxLength={1000}
@@ -620,9 +615,7 @@ export default function CreateDemandWizardPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold">
-                Aggregation hub
-              </label>
+              <label className="block text-xs font-bold">Aggregation hub</label>
 
               <input
                 type="text"
@@ -694,9 +687,8 @@ export default function CreateDemandWizardPage() {
           </div>
 
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-[11px] text-emerald-950">
-            Your delivery date will be included in your demand so that
-            potential supply arrangements can be assessed against your
-            timeline.
+            Your delivery date will be included in your demand so that potential
+            supply arrangements can be assessed against your timeline.
           </div>
 
           <div className="flex justify-between pt-4 border-t">
@@ -711,8 +703,7 @@ export default function CreateDemandWizardPage() {
               onClick={() => {
                 if (
                   !formData.deliveryDate ||
-                  formData.deliveryDate <
-                    new Date().toISOString().split("T")[0]
+                  formData.deliveryDate < new Date().toISOString().split("T")[0]
                 ) {
                   setSubmitError("Please select a valid future delivery date.");
                   return;
@@ -795,9 +786,9 @@ export default function CreateDemandWizardPage() {
           </div>
 
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-emerald-900 leading-relaxed">
-            After submission, your demand will be processed by HarvestLink.
-            Any supplier matching and supply commitment will be subject to
-            the applicable review and approval process.
+            After submission, your demand will be processed by HarvestLink. Any
+            supplier matching and supply commitment will be subject to the
+            applicable review and approval process.
           </div>
 
           <div className="flex items-center justify-between pt-4 border-t">
@@ -838,9 +829,7 @@ export default function CreateDemandWizardPage() {
               <BiCheck />
             </div>
 
-            <h2 className="text-2xl font-black">
-              Sourcing demand submitted
-            </h2>
+            <h2 className="text-2xl font-black">Sourcing demand submitted</h2>
 
             <p className="text-xs text-gray-500 leading-relaxed">
               Your demand has been successfully received by HarvestLink.
@@ -901,8 +890,8 @@ export default function CreateDemandWizardPage() {
             <h4 className="font-bold mb-2">What happens next?</h4>
             <p>
               Your demand has been submitted. The next steps depend on
-              HarvestLink's demand processing and supplier matching workflow.
-              No supply commitment is implied by this submission.
+              HarvestLink's demand processing and supplier matching workflow. No
+              supply commitment is implied by this submission.
             </p>
           </div>
 

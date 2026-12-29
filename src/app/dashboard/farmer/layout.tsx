@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -81,15 +80,11 @@ export default function FarmerDashboardLayout({
         const result = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            result?.message || "Unable to verify your account."
-          );
+          throw new Error(result?.message || "Unable to verify your account.");
         }
 
         const authenticatedUser =
-          result?.data?.user ??
-          result?.user ??
-          result?.data;
+          result?.data?.user ?? result?.user ?? result?.data;
 
         if (!authenticatedUser) {
           throw new Error("Your account information could not be retrieved.");
@@ -103,7 +98,7 @@ export default function FarmerDashboardLayout({
 
         localStorage.setItem(
           "harvestlink_user",
-          JSON.stringify(authenticatedUser)
+          JSON.stringify(authenticatedUser),
         );
 
         if (!cancelled) {
@@ -114,7 +109,7 @@ export default function FarmerDashboardLayout({
           setError(
             err instanceof Error
               ? err.message
-              : "Something went wrong while verifying your account."
+              : "Something went wrong while verifying your account.",
           );
         }
       } finally {
@@ -167,11 +162,9 @@ export default function FarmerDashboardLayout({
     },
   ];
 
-  const displayName =
-    user?.full_name || user?.name || "Farmer";
+  const displayName = user?.full_name || user?.name || "Farmer";
 
-  const farmName =
-    user?.farm_name || user?.company_name || "Farmer account";
+  const farmName = user?.farm_name || user?.company_name || "Farmer account";
 
   const initials = displayName
     .trim()
@@ -183,10 +176,8 @@ export default function FarmerDashboardLayout({
   // SIDEBAR CONTENT
   const SidebarContent = () => (
     <div className="h-full flex flex-col justify-between bg-[#0f4022] text-white p-5 select-none">
-
       {/* TOP SECTION */}
       <div className="space-y-6">
-
         {/* LOGO */}
         <div className="px-1 pt-1">
           <Logo lightMode={false} />
@@ -257,7 +248,6 @@ export default function FarmerDashboardLayout({
 
       {/* BOTTOM SECTION */}
       <div className="pt-6 border-t border-emerald-800/60 space-y-2">
-
         {/* SWITCH ROLE */}
         <Link
           href="/onboarding"
@@ -335,7 +325,6 @@ export default function FarmerDashboardLayout({
 
   return (
     <div className="min-h-screen bg-[#f8faf9] flex flex-col md:flex-row font-sans text-gray-900">
-
       {/* DESKTOP SIDEBAR */}
       <aside className="hidden md:block w-64 shrink-0 border-r border-emerald-900/20 h-screen sticky top-0">
         <SidebarContent />
@@ -377,9 +366,7 @@ export default function FarmerDashboardLayout({
       )}
 
       {/* MAIN CONTENT */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-        {children}
-      </main>
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }
