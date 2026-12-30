@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { BiRightArrowAlt, BiRefresh, BiErrorCircle } from "react-icons/bi";
 
-const API_URL = process.env.API_URL;
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 interface Farmer {
   id?: number;

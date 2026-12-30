@@ -10,7 +10,7 @@ import {
   BiLoaderAlt,
 } from "react-icons/bi";
 
-const API_URL = process.env.API_URL;
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 type FormData = {
   commodity: string;
